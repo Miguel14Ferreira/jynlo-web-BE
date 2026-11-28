@@ -325,7 +325,9 @@ public class SessionServiceImpl implements SessionService {
                     photo,
                     creator,
                     linkedCommunity,
-                    !sharedCommunities.isEmpty(),
+                    // A season game "aberto a outros jogadores" still counts for the season but anyone can join.
+                    !sharedCommunities.isEmpty()
+                            && !(Boolean.TRUE.equals(request.openToEveryone()) && seasonCompetition != null),
                     linkedVenue,
                     seasonCompetition,
                     sport,
@@ -435,7 +437,9 @@ public class SessionServiceImpl implements SessionService {
         session.setCreated_at(Date.from(now));
         session.setUpdatedAt(now);
         session.setCommunity(linkedCommunity);
-        session.setAudience(linkedCommunity == null && !memberOnlyCrosspost
+        session.setAudience(Boolean.TRUE.equals(request.openToEveryone()) && seasonCompetition != null
+                ? SessionAudience.PUBLIC
+                : linkedCommunity == null && !memberOnlyCrosspost
                 ? SessionAudience.PUBLIC : SessionAudience.COMMUNITY_ONLY);
         session.setVenue(linkedVenue);
         session.setSeasonCompetition(seasonCompetition);

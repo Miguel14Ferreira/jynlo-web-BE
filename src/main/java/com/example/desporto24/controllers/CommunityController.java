@@ -937,6 +937,13 @@ public class CommunityController {
                 id, sessionId, authentication.getName()));
     }
 
+    /** Accounts that played this game without being members (open season game): admins invite or not. */
+    @GetMapping("/{id}/sessions/{sessionId}/competition-result/outsiders")
+    public ResponseEntity<List<String>> communitySessionOutsiders(@PathVariable Long id, @PathVariable Long sessionId,
+                                                                 Authentication authentication) {
+        return ResponseEntity.ok(communitySessionResultService.outsiders(id, sessionId, authentication.getName()));
+    }
+
     @GetMapping("/{id}/sessions/competition-results")
     public ResponseEntity<List<Long>> completedCommunitySessionResults(
             @PathVariable Long id, Authentication authentication) {

@@ -61,6 +61,34 @@ public class CommunitySessionResultService {
      * The table name of a player who confirmed through the WhatsApp link. Someone who picked a name
      * from the table keeps it; a new name becomes a new player of this community's table.
      */
+    /** Table row of an account that played a season game without being a member. */
+    private com.example.desporto24.model.community.CommunityPlayer tablePlayerForAccount(
+            com.example.desporto24.model.community.Community community, Profile profile) {
+        if (communityPlayers == null) throw new IllegalStateException("Jogadores da classificação indisponíveis");
+        var existing = communityPlayers.findByCommunityIdAndProfileId(community.getId(), profile.getId());
+        if (existing.isPresent()) return existing.get();
+        String base = profile.getNickname() != null && !profile.getNickname().isBlank()
+                ? profile.getNickname().trim() : profile.getUsername();
+        String display = base;
+        if (communityPlayers.findByCommunityIdAndNormalizedName(community.getId(), display.toLowerCase(Locale.ROOT)).isPresent())
+            display = base + " (@" + profile.getUsername() + ")";
+        if (display.length() > 120) display = display.substring(0, 120);
+        return communityPlayers.saveAndFlush(com.example.desporto24.model.community.CommunityPlayer.builder()
+                .community(community).displayName(display).normalizedName(display.toLowerCase(Locale.ROOT))
+                .profile(profile).createdAt(Instant.now()).build());
+    }
+
+    /** "Jogaram pessoas de fora": accounts in this game that are not members, for the admins to invite or not. */
+    @Transactional(readOnly = true)
+    public List<String> outsiders(Long communityId, Long sessionId, String actorUsername) {
+        roster(communityId, sessionId, actorUsername);
+        return participants.findBySessionIdAndStateOrderByJoinedAtAsc(sessionId, ParticipantState.ACTIVE).stream()
+                .map(SessionParticipant::getProfile)
+                .filter(p -> p != null && p.getUsername() != null
+                        && memberships.findByCommunityIdAndProfileId(communityId, p.getId()).isEmpty())
+                .map(Profile::getUsername).toList();
+    }
+
     private com.example.desporto24.model.community.CommunityPlayer tablePlayerFor(
             com.example.desporto24.model.community.Community community,
             com.example.desporto24.model.session.SessionGuestRequest guest) {
@@ -257,8 +285,12 @@ public class CommunitySessionResultService {
             // Null means unreported, preserved as the historical zero in
             // standings. Explicit numeric values are trusted only after validation.
             // Without an account the player still counts: their name in the table moves, like an Excel import.
-            String entryKey = registered != null ? registered.getProfile().getUsername()
-                    : CommunityCompetitionService.TABLE_PLAYER_PREFIX + tablePlayerFor(community, guest).getId();
+            // An account from outside the community (open season game) counts too, under its own table row.
+            String entryKey = registered == null
+                    ? CommunityCompetitionService.TABLE_PLAYER_PREFIX + tablePlayerFor(community, guest).getId()
+                    : memberships.findByCommunityIdAndProfileId(communityId, registered.getProfile().getId()).isPresent()
+                    ? registered.getProfile().getUsername()
+                    : CommunityCompetitionService.TABLE_PLAYER_PREFIX + tablePlayerForAccount(community, registered.getProfile()).getId();
             entries.add(new CommunityRoundEntryRequest(
                     entryKey, player.team().name(),
                     result, player.goals() == null ? 0 : player.goals(),
