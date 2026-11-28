@@ -28,7 +28,7 @@ public class CommunityPlayerNameService {
     public static final int MAX_LENGTH = 40;
 
     public record Settings(boolean playersCanRename, boolean canManage, List<MyName> mine) {}
-    public record MyName(Long playerId, String name, boolean canRename) {}
+    public record MyName(Long playerId, String name, boolean canRename, Long linkId) {}
     public record Change(Long id, Long playerId, String oldName, String newName, String changedBy,
                          boolean byAdmin, Instant changedAt) {}
 
@@ -46,8 +46,11 @@ public class CommunityPlayerNameService {
         Community community = community(communityId);
         boolean manage = isAdmin(role);
         boolean allowed = community.isPlayersCanRename();
+        Map<Long, Long> linkIds = new HashMap<>();
+        links.findByCommunityIdAndProfileIdAndStatus(communityId, actor.getId(), "ACCEPTED")
+                .forEach(l -> linkIds.put(l.getPlayer().getId(), l.getId()));
         List<MyName> mine = ownedPlayers(communityId, actor).stream()
-                .map(p -> new MyName(p.getId(), p.getDisplayName(), manage || allowed)).toList();
+                .map(p -> new MyName(p.getId(), p.getDisplayName(), manage || allowed, linkIds.get(p.getId()))).toList();
         return new Settings(allowed, manage, mine);
     }
 
@@ -79,7 +82,7 @@ public class CommunityPlayerNameService {
         }
         String name = clean(requested);
         String oldName = player.getDisplayName();
-        if (name.equals(oldName)) return new MyName(player.getId(), oldName, true);
+        if (name.equals(oldName)) return new MyName(player.getId(), oldName, true, null);
         String key = accentless(name);
         boolean taken = players.findByCommunityIdOrderByDisplayNameAsc(communityId).stream()
                 .anyMatch(p -> !p.getId().equals(playerId) && accentless(p.getDisplayName()).equals(key));
@@ -104,7 +107,7 @@ public class CommunityPlayerNameService {
         change.setByAdmin(admin);
         change.setChangedAt(Instant.now());
         renames.save(change);
-        return new MyName(player.getId(), name, true);
+        return new MyName(player.getId(), name, true, null);
     }
 
     @Transactional(readOnly = true)
@@ -112,7 +115,7 @@ public class CommunityPlayerNameService {
         if (!isAdmin(role(communityId, actor(username))))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Só Owner/Admin pode corrigir nomes");
         return players.findByCommunityIdOrderByDisplayNameAsc(communityId).stream()
-                .map(p -> new MyName(p.getId(), p.getDisplayName(), true)).toList();
+                .map(p -> new MyName(p.getId(), p.getDisplayName(), true, null)).toList();
     }
 
     @Transactional(readOnly = true)

@@ -52,7 +52,7 @@ class CommunityPlayerNameServiceTest {
         when(players.findByCommunityIdAndProfileId(1L, 10L)).thenReturn(Optional.empty());
         when(players.findByCommunityIdAndNormalizedName(any(), any())).thenReturn(Optional.empty());
         when(links.findByCommunityIdAndProfileIdAndStatus(1L, 10L, "ACCEPTED")).thenReturn(List.of(
-                CommunityHistoricalPlayerLink.builder().player(mestre).profile(carlos).status("ACCEPTED").build()));
+                CommunityHistoricalPlayerLink.builder().id(7L).player(mestre).profile(carlos).status("ACCEPTED").build()));
         role(CommunityRole.MEMBER);
     }
 
@@ -117,7 +117,7 @@ class CommunityPlayerNameServiceTest {
         var s = service.settings(1L, "carlos");
         assertTrue(s.playersCanRename());
         assertFalse(s.canManage());
-        assertEquals(List.of(new CommunityPlayerNameService.MyName(100L, "Mestre", true)), s.mine());
+        assertEquals(List.of(new CommunityPlayerNameService.MyName(100L, "Mestre", true, 7L)), s.mine());
     }
 
     @Test
