@@ -38,6 +38,7 @@ public class CommunityPlayerNameService {
     private final CommunityPlayerRepository players;
     private final CommunityHistoricalPlayerLinkRepository links;
     private final CommunityPlayerRenameRepository renames;
+    private final CommunityRoundEntryRepository entries;
 
     @Transactional(readOnly = true)
     public Settings settings(Long communityId, String username) {
@@ -130,7 +131,10 @@ public class CommunityPlayerNameService {
     /** Table players that are this account's: created for it, or a historical name it claimed. */
     private List<CommunityPlayer> ownedPlayers(Long communityId, Profile actor) {
         Map<Long, CommunityPlayer> owned = new LinkedHashMap<>();
-        players.findByCommunityIdAndProfileId(communityId, actor.getId()).ifPresent(p -> owned.put(p.getId(), p));
+        // An account's own table row only counts once it has games in the table (no empty leftovers).
+        players.findByCommunityIdAndProfileId(communityId, actor.getId())
+                .filter(p -> entries == null || entries.existsByCommunityPlayerId(p.getId()))
+                .ifPresent(p -> owned.put(p.getId(), p));
         links.findByCommunityIdAndProfileIdAndStatus(communityId, actor.getId(), "ACCEPTED")
                 .forEach(l -> owned.putIfAbsent(l.getPlayer().getId(), l.getPlayer()));
         return new ArrayList<>(owned.values());
