@@ -85,7 +85,10 @@ public class SessionGuestRequestService {
         public GuestReceipt(String receipt,String status,String playerName){ this(receipt,status,playerName,null); }
     }
     /** The signed link is a bearer capability; never expose these identities on a public GET. */
-    public record ConfirmedPlayer(String key,String name,boolean hasAccount) {}
+    /** team: "A"/"B" once the organiser confirmed the teams (shown on the invite page), else null. */
+    public record ConfirmedPlayer(String key,String name,boolean hasAccount,String team) {
+        public ConfirmedPlayer(String key,String name,boolean hasAccount){this(key,name,hasAccount,null);}
+    }
 
     /**
      * A signed invitation alone is not proof of attendance. Reveal private arrival
@@ -206,12 +209,12 @@ public class SessionGuestRequestService {
                 sessionId,ParticipantState.ACTIVE)) {
             if(member.getProfile()!=null && member.getProfile().getUsername()!=null) {
                 result.add(new ConfirmedPlayer("account:"+member.getId(),
-                        member.getProfile().getUsername(),true));
+                        member.getProfile().getUsername(),true,member.getTeamCode()));
             }
         }
         for(SessionGuestRequest guest:requests.findBySessionIdAndStatusOrderByCreatedAtAsc(
                 sessionId,SessionGuestRequest.State.APPROVED)) {
-            result.add(new ConfirmedPlayer("guest:"+guest.getId(),guest.getDisplayName(),false));
+            result.add(new ConfirmedPlayer("guest:"+guest.getId(),guest.getDisplayName(),false,guest.getTeamCode()));
         }
         return List.copyOf(result);
     }
