@@ -1,0 +1,18 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-11-28-player-names
+      author: jynlo
+      dbms: postgresql
+      runInTransaction: true
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            schemaName: desporto24
+            tableName: community
+      changes:
+        - sqlFile:
+            path: 2026-11-28-player-names.sql
+            relativeToChangelogFile: true
+            encoding: UTF-8
+            splitStatements: true
+            endDelimiter: ;

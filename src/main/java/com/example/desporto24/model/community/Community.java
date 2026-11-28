@@ -102,6 +102,11 @@ public class Community {
     @Column(name = "public_ranking_enabled", nullable = false)
     private boolean publicRankingEnabled = false;
 
+    /** Owner/Admin choice: players linked to a table name may change their own name there. */
+    @Builder.Default
+    @Column(name = "players_can_rename", nullable = false)
+    private boolean playersCanRename = true;
+
     /** Opt-in by Owner/Admin: "Destaques do mês" and the "Jogador do mês" vote. */
     @Builder.Default
     @Column(name = "month_highlights_enabled", nullable = false)
