@@ -46,4 +46,6 @@ public interface SportsTeamContentRepository extends JpaRepository<SportsTeamCon
             @org.springframework.data.repository.query.Param("kind") SportsTeamContent.Kind kind,
             @org.springframework.data.repository.query.Param("afterId") long afterId,
             @org.springframework.data.repository.query.Param("viewerId") Long viewerId);
+    boolean existsByTeamIdAndAuthorIdNot(Long teamId, Long authorId);
+    List<SportsTeamContent> findByTeamId(Long teamId);
 }

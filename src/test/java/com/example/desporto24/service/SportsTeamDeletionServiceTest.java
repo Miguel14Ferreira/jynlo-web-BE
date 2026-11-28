@@ -31,6 +31,8 @@ class SportsTeamDeletionServiceTest {
     @Mock SportsTeamChallengeRepository challenges;
     @Mock CommunityTournamentTeamRepository tournamentTeams;
     @Mock CommunityChampionshipTeamRepository championshipTeams;
+    @Mock SportsTeamContentReactionRepository reactions;
+    @Mock com.example.desporto24.repository.social.SocialStoryRepository stories;
     @InjectMocks SportsTeamDeletionService service;
 
     private final Long id = 17L;
@@ -55,7 +57,7 @@ class SportsTeamDeletionServiceTest {
         ownerCanAccessTeam();
         service.deleteEmpty(id, "owner");
         verify(members).existsByTeamId(id);
-        verify(content).existsByTeamId(id);
+        verify(content).existsByTeamIdAndAuthorIdNot(id, 2L);
         verify(communities).existsByTeamId(id);
         verify(applications).existsByTeamId(id);
         verify(invitations).existsByTeamId(id);
@@ -77,9 +79,9 @@ class SportsTeamDeletionServiceTest {
     }
 
     @Test
-    void refusesToDeletePrivateChatHistoryEvenWithoutPlayers() {
+    void refusesToDeleteChatHistoryWrittenByOtherPeople() {
         ownerCanAccessTeam();
-        when(content.existsByTeamId(id)).thenReturn(true);
+        when(content.existsByTeamIdAndAuthorIdNot(id, 2L)).thenReturn(true);
         assertEquals(409, assertThrows(ResponseStatusException.class,
                 () -> service.deleteEmpty(id,"owner")).getStatusCode().value());
         verify(teams, never()).delete(any());
@@ -149,5 +151,27 @@ class SportsTeamDeletionServiceTest {
         assertEquals(409,assertThrows(ResponseStatusException.class,
                 () -> service.deleteEmpty(id,"owner")).getStatusCode().value());
         verify(teams,never()).delete(any());
+    }
+
+    @Test
+    void deletesTheOwnersOwnMessagesTogetherWithTheTeam() {
+        ownerCanAccessTeam();
+        when(content.existsByTeamId(id)).thenReturn(true);
+        var own = java.util.List.<com.example.desporto24.model.team.SportsTeamContent>of();
+        when(content.findByTeamId(id)).thenReturn(own);
+        service.deleteEmpty(id, "owner");
+        var order = inOrder(reactions, content, teams);
+        order.verify(reactions).deleteAllForTeam(id);
+        order.verify(content).deleteAll(own);
+        order.verify(teams).delete(team);
+    }
+
+    @Test
+    void refusesToDeleteATeamUsedInStories() {
+        ownerCanAccessTeam();
+        when(stories.existsByTeamId(id)).thenReturn(true);
+        assertEquals(409, assertThrows(ResponseStatusException.class,
+                () -> service.deleteEmpty(id,"owner")).getStatusCode().value());
+        verify(teams, never()).delete(any());
     }
 }

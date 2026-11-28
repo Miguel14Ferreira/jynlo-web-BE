@@ -47,4 +47,5 @@ public interface SocialStoryRepository extends JpaRepository<SocialStory, Long> 
     List<SocialStory> findTop20ByTeamIdAndExpiresAtAfterOrderByCreatedAtDesc(Long teamId, Instant now);
 
     List<SocialStory> findByExpiresAtLessThanEqualOrderByIdAsc(Instant expiresAt, Pageable page);
+    boolean existsByTeamId(Long teamId);
 }
