@@ -108,6 +108,14 @@ public class CommunityPlayerNameService {
     }
 
     @Transactional(readOnly = true)
+    public List<MyName> all(Long communityId, String username) {
+        if (!isAdmin(role(communityId, actor(username))))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Só Owner/Admin pode corrigir nomes");
+        return players.findByCommunityIdOrderByDisplayNameAsc(communityId).stream()
+                .map(p -> new MyName(p.getId(), p.getDisplayName(), true)).toList();
+    }
+
+    @Transactional(readOnly = true)
     public List<Change> changes(Long communityId, String username) {
         if (!isAdmin(role(communityId, actor(username))))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Só Owner/Admin pode ver as alterações");

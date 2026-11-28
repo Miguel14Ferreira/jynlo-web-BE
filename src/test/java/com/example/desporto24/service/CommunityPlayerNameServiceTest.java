@@ -125,4 +125,11 @@ class CommunityPlayerNameServiceTest {
         assertThrows(ResponseStatusException.class, () -> service.update(1L, "carlos", false));
         assertTrue(community.isPlayersCanRename());
     }
+
+    @Test
+    void onlyAdminsListEveryTableName() {
+        assertThrows(ResponseStatusException.class, () -> service.all(1L, "carlos"));
+        role(CommunityRole.OWNER);
+        assertEquals(2, service.all(1L, "carlos").size());
+    }
 }

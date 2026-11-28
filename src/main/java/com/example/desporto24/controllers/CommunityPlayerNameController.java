@@ -34,6 +34,11 @@ public class CommunityPlayerNameController {
         return service.rename(communityId, playerId, auth.getName(), request == null ? null : request.name());
     }
 
+    @GetMapping("/all")
+    public List<CommunityPlayerNameService.MyName> all(@PathVariable Long communityId, Authentication auth) {
+        return service.all(communityId, auth.getName());
+    }
+
     @GetMapping("/changes")
     public List<CommunityPlayerNameService.Change> changes(@PathVariable Long communityId, Authentication auth) {
         return service.changes(communityId, auth.getName());
