@@ -68,11 +68,15 @@ public class SocialStoryController {
                                  @RequestParam(value = "textColor", required = false) String textColor,
                                  @RequestParam(value = "textBackground", required = false) String textBackground,
                                  @RequestParam(value = "textFont", required = false) String textFont,
+                                 @RequestParam(value = "stickers", required = false) String stickers,
                                  Authentication auth) {
-        return stories.create(auth.getName(), communityId, teamId, caption, image, video,
+        // Checked before anything is stored, so a bad sticker never leaves a half-published Story.
+        String cleanStickers = com.example.desporto24.service.StoryStickers.sanitize(stickers);
+        StoryResponse created = stories.create(auth.getName(), communityId, teamId, caption, image, video,
                 textPosition, textScale, textStyle, altText, Boolean.TRUE.equals(showTime),
                 locationLabel, taggedUsernames, textX, textY, textRotation, textZoom,
                 textColor, textBackground, textFont);
+        return cleanStickers == null ? created : stories.attachStickers(created.id(), auth.getName(), cleanStickers);
     }
 
     @GetMapping("/me/replies")

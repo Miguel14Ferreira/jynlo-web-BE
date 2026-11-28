@@ -610,3 +610,5 @@ databaseChangeLog:
       file: db/changelog/changes/2026-11-28-community-player-block.yaml
   - include:
       file: db/changelog/changes/2026-11-28-player-names.yaml
+  - include:
+      file: db/changelog/changes/2026-11-28-story-stickers.yaml

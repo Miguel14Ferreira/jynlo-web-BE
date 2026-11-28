@@ -579,7 +579,20 @@ public class SocialStoryService {
                 story.getTextX(), story.getTextY(), story.getTextRotation(), story.getTextZoom(),
                 story.getTextColor(), story.getTextBackground(), story.getTextFont(),
                 team == null ? null : team.getId(), team == null ? null : team.getName(),
-                team == null ? null : team.getLogoUrl());
+                team == null ? null : team.getLogoUrl(), story.getStickers());
+    }
+
+    /** Stickers are attached right after publication, already cleaned by StoryStickers. Author only. */
+    @Transactional
+    public StoryResponse attachStickers(Long storyId, String username, String cleanStickers) {
+        Profile actor = actor(username);
+        SocialStory story = stories.findById(storyId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Story não encontrada"));
+        if (!story.getAuthor().getId().equals(actor.getId()))
+            throw new AccessDeniedException("Só o autor pode alterar esta Story");
+        story.setStickers(cleanStickers);
+        stories.save(story);
+        return response(story, actor);
     }
 
     private static boolean isValidPlacement(Double value, double min, double max) {

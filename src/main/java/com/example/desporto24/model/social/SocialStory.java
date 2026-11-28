@@ -54,6 +54,9 @@ public class SocialStory {
     private String taggedUsernames;
     @Column(name = "show_time", nullable = false)
     private boolean showTime;
+    /** Cleaned JSON list of stickers (see StoryStickers); null when there are none. */
+    @Column(name = "stickers", columnDefinition = "TEXT")
+    private String stickers;
     @Column(name = "media_url", nullable = false, length = 1200)
     private String mediaUrl;
     @Column(name = "media_storage_key", nullable = false, length = 800)
