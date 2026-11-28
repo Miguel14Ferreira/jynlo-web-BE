@@ -50,7 +50,7 @@ public class PostGameReminderService {
             notification.setSubject("Como correu o teu jogo?");
             notification.setMessage(
                     "O horário da tua sessão de " + session.getSport()
-                    + " já passou. Se quiseres, regista as presenças. "
+                    + " já passou. Se quiseres, regista o resultado e quem faltou. "
                     + "Se o jogo não aconteceu, assinala «Não aconteceu» na sessão.");
             notification.setGreeting("");
             notification.setSignature("");
