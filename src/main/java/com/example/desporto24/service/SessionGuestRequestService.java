@@ -38,6 +38,10 @@ import java.util.Locale;
 @Service
 @RequiredArgsConstructor
 public class SessionGuestRequestService {
+    /** Optional so tests can build the service without it: "Alguém faltou?" community blocks. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CommunityPlayerBlockService playerBlocks;
+
     private static final SecureRandom RANDOM = new SecureRandom();
     private final SessionRepository sessions;
     private final SessionCommunityShareRepository sharedCommunities;
@@ -262,6 +266,8 @@ public class SessionGuestRequestService {
                     throw invalid("Este nome já está associado a uma conta");
             }
         }
+        if(playerBlocks!=null)playerBlocks.requireGuestAllowed(group==null?null:group.getId(),
+                player==null?null:player.getId(),name);
         String normalized=normalized(name);
         // A cancelled person may return later; reuse the unique reservation
         // row with a brand-new secret receipt. Existing active/linked seats

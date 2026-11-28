@@ -93,6 +93,9 @@ public class SessionServiceImpl implements SessionService {
     @Autowired(required = false)
     private JdbcTemplate sportSuggestionJdbc;
     private final SessionOrganizerExclusionRepository exclusionRepository;
+    /** Optional so tests can build the service without it: "Alguém faltou?" community blocks. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.service.CommunityPlayerBlockService communityPlayerBlocks;
     private final SessionWaitlistRepository waitlistRepository;
     private final SessionViewMapper sessionViewMapper;
     private final SessionDistanceCalculator distanceCalculator;
@@ -850,6 +853,10 @@ public class SessionServiceImpl implements SessionService {
         if (exclusionRepository.existsByOrganizerIdAndExcludedId(
                 session.getProfile().getId(), profile.getId())) {
             throw new AccessDeniedException("O organizador não aceita novas inscrições deste jogador");
+        }
+        if (communityPlayerBlocks != null) {
+            var blockCommunity = com.example.desporto24.service.TeamBalancingSportPolicy.rankingCommunity(session);
+            communityPlayerBlocks.requireAccountAllowed(blockCommunity == null ? null : blockCommunity.getId(), profile.getId());
         }
 
         var existingWaitlist = waitlistRepository.findBySessionIdAndProfileId(sessionId, profile.getId());
