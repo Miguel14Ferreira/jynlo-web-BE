@@ -260,14 +260,15 @@ public class AuthenticationController {
             @RequestHeader(value = HttpHeaders.ORIGIN, required = false) String origin,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         requireSignedIn(authentication);
-        if (origin == null && accessFamily(authorization) == null) {
-            // Native app: bearer-only (no cookie, so no CSRF) and no family to keep.
+        // A browser always sends Origin, and it must be ours. The native app sends no Origin: its request is
+        // authenticated only by the bearer header, which a cross-site page cannot add, so there is no CSRF risk.
+        if (origin != null) refreshOriginValidator.requireAllowedOrigin(origin);
+        String family = accessFamily(authorization);
+        if (family == null) {
             refreshTokenRotationService.revokeAllDevices(authentication.getName());
             return ResponseEntity.noContent().build();
         }
-        refreshOriginValidator.requireAllowedOrigin(origin);
-        refreshTokenRotationService.revokeOtherDevices(
-                authentication.getName(), accessFamily(authorization));
+        refreshTokenRotationService.revokeOtherDevices(authentication.getName(), family);
         return ResponseEntity.noContent().build();
     }
 
@@ -278,10 +279,8 @@ public class AuthenticationController {
             @RequestHeader(value = HttpHeaders.ORIGIN, required = false) String origin,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         requireSignedIn(authentication);
-        // Browsers always send Origin on DELETE; only native bearer clients omit it.
-        if (origin != null || accessFamily(authorization) != null) {
-            refreshOriginValidator.requireAllowedOrigin(origin);
-        }
+        // Browsers always send Origin on DELETE and it must be ours; the native app (bearer only) sends none.
+        if (origin != null) refreshOriginValidator.requireAllowedOrigin(origin);
         refreshTokenRotationService.revokeDevice(authentication.getName(), familyId);
         if (familyId.equals(accessFamily(authorization))) {
             return ResponseEntity.noContent()

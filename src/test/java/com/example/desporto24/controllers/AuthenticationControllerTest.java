@@ -296,15 +296,16 @@ class AuthenticationControllerTest {
     }
 
     @Test
-    void browserTokenWithoutOriginIsStillChecked() {
+    void appWithFamilyBoundTokenAndNoOriginEndsOtherDevicesButKeepsItsOwn() {
+        // The native app sends no Origin; its bearer header cannot be added by a cross-site page.
         when(authentication.getName()).thenReturn("miguel");
         when(authentication.isAuthenticated()).thenReturn(true);
         when(jwtTokens.getAccessTokenFamilyId("access")).thenReturn("bound-current");
-        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN))
-                .when(refreshOriginValidator).requireAllowedOrigin(null);
 
-        assertThrows(ResponseStatusException.class,
-                () -> controller.revokeOtherDeviceSessions(authentication, null, "Bearer access"));
+        controller.revokeOtherDeviceSessions(authentication, null, "Bearer access");
+
+        verify(refreshOriginValidator, never()).requireAllowedOrigin(any());
+        verify(refreshTokenRotationService).revokeOtherDevices("miguel", "bound-current");
         verify(refreshTokenRotationService, never()).revokeAllDevices(any());
     }
 
