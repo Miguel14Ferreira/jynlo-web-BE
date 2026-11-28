@@ -394,6 +394,9 @@ class CommunitySessionResultServiceTest {
         var playerRepo = org.mockito.Mockito.mock(com.example.desporto24.repository.community.CommunityPlayerRepository.class);
         org.springframework.test.util.ReflectionTestUtils.setField(service, "guestRequests", guestRepo);
         org.springframework.test.util.ReflectionTestUtils.setField(service, "communityPlayers", playerRepo);
+        // ana and bea are members of the community.
+        org.mockito.Mockito.lenient().when(memberships.findByCommunityIdAndProfileId(communityId, null))
+                .thenReturn(Optional.of(CommunityMember.builder().role(CommunityRole.MEMBER).build()));
 
         var vasquinho = com.example.desporto24.model.community.CommunityPlayer.builder().id(31L).displayName("Vasquinho").build();
         var fromTable = new com.example.desporto24.model.session.SessionGuestRequest();

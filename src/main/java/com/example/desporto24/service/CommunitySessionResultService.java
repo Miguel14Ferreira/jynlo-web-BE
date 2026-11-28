@@ -288,7 +288,8 @@ public class CommunitySessionResultService {
             // An account from outside the community (open season game) counts too, under its own table row.
             String entryKey = registered == null
                     ? CommunityCompetitionService.TABLE_PLAYER_PREFIX + tablePlayerFor(community, guest).getId()
-                    : memberships.findByCommunityIdAndProfileId(communityId, registered.getProfile().getId()).isPresent()
+                    : communityPlayers == null
+                        || memberships.findByCommunityIdAndProfileId(communityId, registered.getProfile().getId()).isPresent()
                     ? registered.getProfile().getUsername()
                     : CommunityCompetitionService.TABLE_PLAYER_PREFIX + tablePlayerForAccount(community, registered.getProfile()).getId();
             entries.add(new CommunityRoundEntryRequest(
