@@ -30,6 +30,9 @@ public class LoginLocationService {
     public record Place(String country, String city, Instant at) {}
 
     private final JdbcTemplate jdbc;
+    /** Writes in its own short transaction, separate from the sign-in one. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.transaction.PlatformTransactionManager transactions;
     @Value("${jynlo.geoip.path:/app/geo/dbip-city-lite.mmdb}")
     private String databasePath;
     private DatabaseReader reader;
@@ -59,14 +62,45 @@ public class LoginLocationService {
         return request.getRemoteAddr();
     }
 
-    /** Never breaks a sign-in: any failure just skips the record. */
+    /**
+     * Never breaks a sign-in: any failure just skips the record. The row is written after the sign-in
+     * transaction commits: inside it, a brand-new account is not in the database yet, the foreign key
+     * fails and Postgres aborts the whole transaction (that broke Google sign-ups).
+     */
     public void recordCurrentLogin(Long profileId) {
         if (reader == null || profileId == null) return;
+        String ip;
         try {
             var attributes = RequestContextHolder.getRequestAttributes();
             if (!(attributes instanceof ServletRequestAttributes servlet)) return;
-            String ip = clientAddress(servlet.getRequest());
-            if (ip == null || ip.isBlank()) return;
+            ip = clientAddress(servlet.getRequest());
+        } catch (Exception ignored) {
+            return;
+        }
+        if (ip == null || ip.isBlank()) return;
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override public void afterCommit() { write(profileId, ip); }
+                    });
+        } else {
+            write(profileId, ip);
+        }
+    }
+
+    private void write(Long profileId, String ip) {
+        if (transactions == null) { insert(profileId, ip); return; }
+        try {
+            var template = new org.springframework.transaction.support.TransactionTemplate(transactions);
+            template.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            template.executeWithoutResult(status -> insert(profileId, ip));
+        } catch (Exception ignored) {
+            // Never breaks a sign-in.
+        }
+    }
+
+    private void insert(Long profileId, String ip) {
+        try {
             var city = reader.city(InetAddress.getByName(ip));
             String country = city.getCountry() == null ? null : city.getCountry().getIsoCode();
             String name = city.getCity() == null ? null : city.getCity().getName();
