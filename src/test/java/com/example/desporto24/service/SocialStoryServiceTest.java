@@ -110,7 +110,7 @@ class SocialStoryServiceTest {
         SocialStory publicStory=SocialStory.builder().id(202L).author(actor)
                 .mediaStorageKey("stories/19/public.jpg")
                 .expiresAt(Instant.now().minusSeconds(60)).build();
-        when(stories.findByExpiresAtLessThanEqualOrderByIdAsc(any(Instant.class),
+        when(stories.findExpiredNotHighlighted(any(Instant.class),
                 any(org.springframework.data.domain.Pageable.class)))
                 .thenReturn(java.util.List.of(secret,publicStory));
         service.removeExpired();
@@ -128,7 +128,7 @@ class SocialStoryServiceTest {
         String key="private-profile-media/stories/19/secret.jpg";
         SocialStory story=SocialStory.builder().id(201L).author(actor).mediaStorageKey(key)
                 .expiresAt(Instant.now().minusSeconds(60)).build();
-        when(stories.findByExpiresAtLessThanEqualOrderByIdAsc(any(Instant.class),
+        when(stories.findExpiredNotHighlighted(any(Instant.class),
                 any(org.springframework.data.domain.Pageable.class)))
                 .thenReturn(java.util.List.of(story));
         doThrow(new IllegalStateException("database unavailable")).when(mediaOutbox).enqueue(key);

@@ -72,6 +72,130 @@ public class SocialStoryService {
     private com.example.desporto24.storage.PrivateProfileMediaStorage privateMedia;
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     private ProfileMediaDeletionOutbox mediaDeletionOutbox;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.example.desporto24.repository.social.StoryHighlightRepository highlights;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.example.desporto24.repository.social.StoryHighlightItemRepository highlightItems;
+
+    public static final int MAX_HIGHLIGHTS = 20, MAX_HIGHLIGHT_STORIES = 50;
+    public record HighlightSummary(Long id, String title, String coverUrl, boolean coverVideo, long count) {}
+    public record HighlightDetail(Long id, String title, String ownerUsername, boolean canEdit, List<StoryResponse> stories) {}
+
+    private Profile highlightOwnerVisibleTo(String ownerUsername, Profile viewer) {
+        Profile owner = profiles.findUserByUsernameIgnoreCase(ownerUsername)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Perfil não encontrado"));
+        if (userBlockService.isBlockedBetween(viewer, owner) || !canViewPersonalStories(viewer, owner))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Perfil não encontrado");
+        return owner;
+    }
+
+    private void requireHighlights() {
+        if (highlights == null || highlightItems == null)
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Destaques indisponíveis");
+    }
+
+    private static String highlightTitle(String raw) {
+        String title = raw == null ? "" : raw.strip().replaceAll("\\s+", " ");
+        if (title.isEmpty() || title.length() > 40 || title.codePoints().anyMatch(Character::isISOControl))
+            throw new IllegalArgumentException("O nome do destaque pode ter até 40 caracteres");
+        return title;
+    }
+
+    /** Profile highlights, visible to whoever can see the author's personal Stories. */
+    @Transactional(readOnly = true)
+    public List<HighlightSummary> profileHighlights(String ownerUsername, String username) {
+        requireHighlights();
+        Profile viewer = actor(username);
+        Profile owner = highlightOwnerVisibleTo(ownerUsername, viewer);
+        return highlights.findByProfileIdOrderByCreatedAtAsc(owner.getId()).stream().map(h -> {
+            List<com.example.desporto24.model.social.StoryHighlightItem> items = highlightItems.findByHighlightIdOrderByCreatedAtAsc(h.getId());
+            SocialStory cover = items.isEmpty() ? null : stories.findById(items.get(items.size() - 1).getStoryId()).orElse(null);
+            String coverUrl = cover == null ? null
+                    : com.example.desporto24.storage.PrivateProfileMediaStorage.isPrivateKey(cover.getMediaStorageKey())
+                    ? "/api/profile-media/stories/" + cover.getId() : cover.getMediaUrl();
+            return new HighlightSummary(h.getId(), h.getTitle(), coverUrl, cover != null && cover.isVideo(), items.size());
+        }).filter(h -> h.count() > 0).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public HighlightDetail highlight(Long highlightId, String username) {
+        requireHighlights();
+        Profile viewer = actor(username);
+        var highlight = highlights.findById(highlightId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Destaque não encontrado"));
+        Profile owner = profiles.findById(highlight.getProfileId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Destaque não encontrado"));
+        highlightOwnerVisibleTo(owner.getUsername(), viewer);
+        List<StoryResponse> list = highlightItems.findByHighlightIdOrderByCreatedAtAsc(highlightId).stream()
+                .map(item -> stories.findById(item.getStoryId()).orElse(null))
+                .filter(java.util.Objects::nonNull)
+                .filter(story -> story.getAuthor().getId().equals(owner.getId()) && story.getCommunity() == null && story.getTeam() == null)
+                .map(story -> response(story, viewer)).toList();
+        return new HighlightDetail(highlight.getId(), highlight.getTitle(), owner.getUsername(),
+                owner.getId().equals(viewer.getId()), list);
+    }
+
+    /** Adds one of the author's own personal Stories to a highlight (a new one when highlightId is null). */
+    @Transactional
+    public HighlightSummary addToHighlight(String username, Long highlightId, String newTitle, Long storyId) {
+        requireHighlights();
+        Profile actor = actor(username);
+        SocialStory story = stories.findById(storyId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Story não encontrada"));
+        if (!story.getAuthor().getId().equals(actor.getId()) || story.getCommunity() != null || story.getTeam() != null)
+            throw new AccessDeniedException("Só podes destacar as tuas Stories pessoais");
+        com.example.desporto24.model.social.StoryHighlight highlight;
+        if (highlightId == null) {
+            if (highlights.countByProfileId(actor.getId()) >= MAX_HIGHLIGHTS)
+                throw new IllegalArgumentException("Podes ter até " + MAX_HIGHLIGHTS + " destaques");
+            highlight = new com.example.desporto24.model.social.StoryHighlight();
+            highlight.setProfileId(actor.getId());
+            highlight.setTitle(highlightTitle(newTitle));
+            highlight.setCreatedAt(Instant.now());
+            highlight = highlights.save(highlight);
+        } else {
+            highlight = highlights.findById(highlightId)
+                    .filter(h -> h.getProfileId().equals(actor.getId()))
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Destaque não encontrado"));
+        }
+        if (!highlightItems.existsByHighlightIdAndStoryId(highlight.getId(), story.getId())) {
+            if (highlightItems.countByHighlightId(highlight.getId()) >= MAX_HIGHLIGHT_STORIES)
+                throw new IllegalArgumentException("Cada destaque pode ter até " + MAX_HIGHLIGHT_STORIES + " Stories");
+            var item = new com.example.desporto24.model.social.StoryHighlightItem();
+            item.setHighlightId(highlight.getId());
+            item.setStoryId(story.getId());
+            item.setCreatedAt(Instant.now());
+            highlightItems.save(item);
+        }
+        long count = highlightItems.countByHighlightId(highlight.getId());
+        return new HighlightSummary(highlight.getId(), highlight.getTitle(), null, story.isVideo(), count);
+    }
+
+    @Transactional
+    public void removeFromHighlight(String username, Long highlightId, Long storyId) {
+        requireHighlights();
+        Profile actor = actor(username);
+        highlights.findById(highlightId).filter(h -> h.getProfileId().equals(actor.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Destaque não encontrado"));
+        highlightItems.deleteByHighlightIdAndStoryId(highlightId, storyId);
+        if (highlightItems.countByHighlightId(highlightId) == 0) highlights.deleteById(highlightId);
+    }
+
+    @Transactional
+    public void deleteHighlight(String username, Long highlightId) {
+        requireHighlights();
+        Profile actor = actor(username);
+        highlights.findById(highlightId).filter(h -> h.getProfileId().equals(actor.getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Destaque não encontrado"));
+        // Expired Stories that are no longer kept anywhere are removed by the hourly cleanup.
+        highlightItems.deleteByHighlightId(highlightId);
+        highlights.deleteById(highlightId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<HighlightSummary> myHighlights(String username) {
+        return profileHighlights(username, username);
+    }
 
     private boolean canViewPersonalStories(Profile viewer,Profile author) {
         return !author.isPrivateProfile() || viewer.getId().equals(author.getId())
@@ -492,8 +616,8 @@ public class SocialStoryService {
     @Scheduled(cron = "0 17 * * * *")
     @Transactional
     public void removeExpired() {
-        List<SocialStory> expired = stories.findByExpiresAtLessThanEqualOrderByIdAsc(
-                Instant.now(), PageRequest.of(0, 200));
+        // Stories kept in a profile highlight stay; the rest are removed after 24 hours.
+        List<SocialStory> expired = stories.findExpiredNotHighlighted(Instant.now(), PageRequest.of(0, 200));
         if (expired.isEmpty()) return;
         if (mediaDeletionOutbox == null)
             throw new IllegalStateException("Durable Story media cleanup is not configured");

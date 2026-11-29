@@ -86,13 +86,18 @@ public class PrivateProfileMediaController {
         return deliver(key);
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.repository.social.StoryHighlightItemRepository highlightItems;
+
     @GetMapping("/stories/{id}")
     public ResponseEntity<StreamingResponseBody> story(@PathVariable long id,
             Authentication authentication) {
         Profile actor = viewer(authentication);
         SocialStory story = stories.findById(id).orElseThrow(PrivateProfileMediaController::unavailable);
         // Expired stories and private communities are never accessible by this personal route.
-        if (story.getCommunity() != null || story.getTeam() != null || !story.getExpiresAt().isAfter(Instant.now()))
+        // Expired stories stay readable only while the author keeps them in a profile highlight.
+        boolean kept = highlightItems != null && highlightItems.existsByStoryId(story.getId());
+        if (story.getCommunity() != null || story.getTeam() != null || (!story.getExpiresAt().isAfter(Instant.now()) && !kept))
             throw unavailable();
         Profile author = author(story.getAuthor());
         privacy.requireContentAccess(actor, author);

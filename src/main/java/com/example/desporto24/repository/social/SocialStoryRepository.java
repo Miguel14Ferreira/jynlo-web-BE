@@ -47,5 +47,10 @@ public interface SocialStoryRepository extends JpaRepository<SocialStory, Long> 
     List<SocialStory> findTop20ByTeamIdAndExpiresAtAfterOrderByCreatedAtDesc(Long teamId, Instant now);
 
     List<SocialStory> findByExpiresAtLessThanEqualOrderByIdAsc(Instant expiresAt, Pageable page);
+
+    /** Expired Stories that are not kept in any profile highlight. */
+    @Query("select s from SocialStory s where s.expiresAt <= :now and not exists "
+            + "(select 1 from StoryHighlightItem i where i.storyId = s.id) order by s.id")
+    List<SocialStory> findExpiredNotHighlighted(@Param("now") Instant now, Pageable page);
     boolean existsByTeamId(Long teamId);
 }
