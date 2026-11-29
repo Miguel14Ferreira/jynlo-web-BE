@@ -28,7 +28,7 @@ public class StoryInteractionService {
 
     public record PollResult(int index, long[] counts, Integer myVote) {}
     public record Answer(int index, String username, String displayName, String text, Instant createdAt) {}
-    public record Results(List<PollResult> polls, List<Integer> answered, List<Answer> answers) {}
+    public record Results(List<PollResult> polls, List<Integer> answered, List<Answer> answers, boolean author) {}
 
     private final SocialStoryService stories;
     private final ProfileRepository profiles;
@@ -75,7 +75,7 @@ public class StoryInteractionService {
                 return new Answer(r.getStickerIndex(), p.getUsername(), name, r.getContent(), r.getCreatedAt());
             }).toList();
         }
-        return new Results(polls, answered, list);
+        return new Results(polls, answered, list, author);
     }
 
     @Transactional
