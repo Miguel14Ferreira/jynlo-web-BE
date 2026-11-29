@@ -2876,7 +2876,8 @@ public class CommunityCompetitionService {
                 // Preserve the persisted Sprint relation on every API read:
                 // the bracket planner must see exactly the recorded series and heat.
                 round.getSprintSeriesKey(),
-                round.getSprintHeatNumber()
+                round.getSprintHeatNumber(),
+                round.getSourceSessionId()
         );
     }
 

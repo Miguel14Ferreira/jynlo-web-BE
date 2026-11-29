@@ -18,8 +18,22 @@ public record CommunityRoundResponse(
         CommunityTeamFinalScore teamScore,
         CommunityCricketDetails cricketDetails,
         String sprintSeriesKey,
-        Integer sprintHeatNumber
+        Integer sprintHeatNumber,
+        /** The game this round was recorded from, if any ("Editar jornada" reopens that game's result). */
+        Long sourceSessionId
 ) {
+    public CommunityRoundResponse(Long id, String name, Instant playedAt,
+            List<CommunityRoundEntryResponse> entries, String sport,
+            String matchFormat, List<CommunitySetScore> setScores,
+            String eventType, String eventDiscipline,
+            List<CommunityGroupRoutineScore> groupScores,
+            CommunityBasketballScore basketballScore,
+            CommunityTeamFinalScore teamScore,
+            CommunityCricketDetails cricketDetails,
+            String sprintSeriesKey, Integer sprintHeatNumber) {
+        this(id, name, playedAt, entries, sport, matchFormat, setScores, eventType, eventDiscipline, groupScores,
+                basketballScore, teamScore, cricketDetails, sprintSeriesKey, sprintHeatNumber, null);
+    }
     // Compatibility for all existing response mappers and test fixtures.
     public CommunityRoundResponse(Long id, String name, Instant playedAt,
             List<CommunityRoundEntryResponse> entries, String sport,
@@ -31,7 +45,7 @@ public record CommunityRoundResponse(
             CommunityCricketDetails cricketDetails) {
         this(id, name, playedAt, entries, sport, matchFormat, setScores,
                 eventType, eventDiscipline, groupScores, basketballScore,
-                teamScore, cricketDetails, null, null);
+                teamScore, cricketDetails, null, null, null);
     }
 
     // Preserve the prior 12-argument record constructor for existing Java callers.
