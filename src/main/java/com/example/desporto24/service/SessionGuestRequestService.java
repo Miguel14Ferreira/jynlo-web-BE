@@ -90,7 +90,10 @@ public class SessionGuestRequestService {
     }
     /** The signed link is a bearer capability; never expose these identities on a public GET. */
     /** team: "A"/"B" once the organiser confirmed the teams (shown on the invite page), else null. */
-    public record ConfirmedPlayer(String key,String name,boolean hasAccount,String team) {
+    public record ConfirmedPlayer(String key,String name,boolean hasAccount,String team,String username) {
+        public ConfirmedPlayer(String key,String name,boolean hasAccount,String team){
+            this(key,name,hasAccount,team,hasAccount?name:null);
+        }
         public ConfirmedPlayer(String key,String name,boolean hasAccount){this(key,name,hasAccount,null);}
     }
 
@@ -235,13 +238,25 @@ public class SessionGuestRequestService {
      */
     @Transactional(readOnly=true)
     public List<ConfirmedPlayer> confirmedPlayers(Long sessionId,String token) {
-        validLink(sessionId,token);
+        Session session=validLink(sessionId,token);
+        // Members appear with the name the group knows them by ("Ferreirinha"), plus their @username.
+        java.util.Map<Long,String> communityNames=new java.util.HashMap<>();
+        Community group=historicalCommunity(session);
+        if(group!=null){
+            for(var link:historicalLinkRepository.findByCommunityIdAndStatus(group.getId(),"ACCEPTED")){
+                if(link.getProfile()==null||link.getPlayer()==null)continue;
+                String name=link.getPlayer().getDisplayName();
+                if(name!=null&&!name.isBlank())communityNames.putIfAbsent(link.getProfile().getId(),name.strip());
+            }
+        }
         List<ConfirmedPlayer> result=new java.util.ArrayList<>();
         for(SessionParticipant member:participants.findBySessionIdAndStateOrderByJoinedAtAsc(
                 sessionId,ParticipantState.ACTIVE)) {
             if(member.getProfile()!=null && member.getProfile().getUsername()!=null) {
+                String handle=member.getProfile().getUsername();
                 result.add(new ConfirmedPlayer("account:"+member.getId(),
-                        member.getProfile().getUsername(),true,member.getTeamCode()));
+                        communityNames.getOrDefault(member.getProfile().getId(),handle),true,
+                        member.getTeamCode(),handle));
             }
         }
         for(SessionGuestRequest guest:requests.findBySessionIdAndStatusOrderByCreatedAtAsc(
