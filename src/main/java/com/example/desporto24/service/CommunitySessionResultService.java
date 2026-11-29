@@ -44,6 +44,8 @@ public class CommunitySessionResultService {
     private final SessionParticipantRepository participants;
     private final CommunityRoundRepository rounds;
     private final CommunityCompetitionService competition;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.repository.community.CommunityRoundEntryRepository roundEntries;
 
     /** Optional so tests can build the service without them: players from the WhatsApp link. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -167,6 +169,50 @@ public class CommunitySessionResultService {
         if (membership.getRole() != CommunityRole.OWNER && membership.getRole() != CommunityRole.ADMIN)
             throw new AccessDeniedException("Só a administração pode consultar resultados por sessão");
         return rounds.findRecordedSessionIds(communityId);
+    }
+
+    /** The result already recorded for a game, to prefill "Editar jornada". Empty when there is none. */
+    public record RecordedPlayer(String username, String name, String team, int goals, int assists) {}
+    public record Recorded(Long roundId, String outcome, Integer scoreA, Integer scoreB, List<RecordedPlayer> players) {}
+
+    @Transactional(readOnly = true)
+    public java.util.Optional<Recorded> recorded(Long communityId, Long sessionId, String actorUsername) {
+        Profile actor = profiles.findUserByUsernameIgnoreCase(actorUsername)
+                .orElseThrow(() -> new AccessDeniedException("Utilizador desconhecido"));
+        var membership = memberships.findByCommunityIdAndProfileId(communityId, actor.getId())
+                .orElseThrow(() -> new AccessDeniedException("Não pertences a esta comunidade"));
+        if (membership.getRole() != CommunityRole.OWNER && membership.getRole() != CommunityRole.ADMIN) {
+            throw new AccessDeniedException("Só a administração pode editar os resultados das sessões");
+        }
+        return rounds.findBySourceSessionId(sessionId)
+                .filter(round -> round.getCommunity() != null && communityId.equals(round.getCommunity().getId()))
+                .map(round -> {
+                    List<RecordedPlayer> players = new java.util.ArrayList<>();
+                    String outcome = "DRAW";
+                    for (var entry : roundEntries.findByRoundIdOrderByIdAsc(round.getId())) {
+                        String team = entry.getTeam();
+                        if ("A".equals(team) && entry.getResult() != null) {
+                            outcome = switch (entry.getResult().name()) { case "WIN" -> "A"; case "LOSS" -> "B"; default -> "DRAW"; };
+                        }
+                        String username = entry.getProfile() == null ? null : entry.getProfile().getUsername();
+                        String name = entry.getCommunityPlayer() == null ? username : entry.getCommunityPlayer().getDisplayName();
+                        players.add(new RecordedPlayer(username, name, team, entry.getGoals(), entry.getAssists()));
+                    }
+                    return new Recorded(round.getId(), outcome, round.getTeamScoreA(), round.getTeamScoreB(), players);
+                });
+    }
+
+    /** "Editar jornada" for a game: replaces its recorded round in one transaction. */
+    @Transactional
+    public CommunityRoundResponse replace(Long communityId, Long sessionId, String actorUsername,
+                                          CommunitySessionResultRequest input) {
+        rounds.findBySourceSessionId(sessionId)
+                .filter(round -> round.getCommunity() != null && communityId.equals(round.getCommunity().getId()))
+                .ifPresent(round -> {
+                    competition.deleteRound(communityId, round.getId(), actorUsername);
+                    rounds.flush();
+                });
+        return record(communityId, sessionId, actorUsername, input);
     }
 
     /** A completed session has one independently editable, season-bound competition round.

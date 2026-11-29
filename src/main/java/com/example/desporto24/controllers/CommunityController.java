@@ -957,6 +957,20 @@ public class CommunityController {
                 id, authentication.getName()));
     }
 
+    @GetMapping("/{id}/sessions/{sessionId}/competition-result")
+    public ResponseEntity<com.example.desporto24.service.CommunitySessionResultService.Recorded> recordedCommunitySessionResult(
+            @PathVariable Long id, @PathVariable Long sessionId, Authentication authentication) {
+        return ResponseEntity.of(communitySessionResultService.recorded(id, sessionId, authentication.getName()));
+    }
+
+    @PutMapping("/{id}/sessions/{sessionId}/competition-result")
+    public ResponseEntity<CommunityRoundResponse> replaceCommunitySessionResult(
+            @PathVariable Long id, @PathVariable Long sessionId,
+            @RequestBody @Valid CommunitySessionResultRequest request,
+            Authentication authentication) {
+        return ResponseEntity.ok(communitySessionResultService.replace(id, sessionId, authentication.getName(), request));
+    }
+
     @PostMapping("/{id}/sessions/{sessionId}/competition-result")
     public ResponseEntity<CommunityRoundResponse> recordCommunitySessionResult(
             @PathVariable Long id, @PathVariable Long sessionId,
