@@ -125,7 +125,7 @@ public class PeopleSuggestionsService {
         if (!myTown.isEmpty() && !mySports.isEmpty()) {
             jdbc.query("""
                     select id, favorite_sports from profile
-                     where id <> ? and lower(trim(location)) = ? and not coalesce(private_profile, false)
+                     where id <> ? and lower(trim(location)) = ? and not coalesce(is_private_profile, false)
                      order by id desc limit 200
                     """, rs -> {
                 String shared = firstShared(mySports, (String) rs.getString(2));

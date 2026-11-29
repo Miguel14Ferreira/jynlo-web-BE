@@ -84,8 +84,9 @@ public class CommunityPreviewService {
                 """, Integer.class, communityId);
 
         List<Game> upcoming = jdbc.query("""
-                select s.id, s.game_date, s.sport, s.players,
+                select s.id, s.game_date, s.sport, coalesce(cast(s.max_participants as varchar), s.players),
                        (select count(*) from session_participant sp where sp.session_id = s.id and sp.state = 'ACTIVE')
+                         + coalesce(s.external_confirmed_participants, 0)
                   from session s
                  where s.community_id = ? and s.game_date > now()
                    and coalesce(s.status, 'OPEN') not in ('CANCELLED', 'COMPLETED')
