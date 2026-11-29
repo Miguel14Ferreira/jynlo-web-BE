@@ -238,11 +238,15 @@ public class SessionTeamSuggestionService {
 
         // A name from the table that the player linked to their account ("Ferreirinha" → @TMF14) is their form too.
         Map<Long, List<Long>> aliasPlayersByProfile = new HashMap<>();
+        // The name the group knows the member by in this community ("Ferreirinha" for @TMF14).
+        Map<Long, String> communityNameByProfile = new HashMap<>();
         if (historicalLinks != null) {
             for (var link : historicalLinks.findByCommunityIdAndStatus(communityId, "ACCEPTED")) {
                 if (link.getProfile() == null || link.getPlayer() == null) continue;
                 aliasPlayersByProfile.computeIfAbsent(link.getProfile().getId(), ignored -> new ArrayList<>())
                         .add(link.getPlayer().getId());
+                String name = link.getPlayer().getDisplayName();
+                if (name != null && !name.isBlank()) communityNameByProfile.putIfAbsent(link.getProfile().getId(), name.strip());
             }
         }
         for (SessionParticipant participant : participants) {
@@ -253,13 +257,14 @@ public class SessionTeamSuggestionService {
                 stats = stats == null ? alias : stats.merge(alias);
             }
             String handle = participant.getProfile().getUsername();
+            String shown = communityNameByProfile.getOrDefault(participant.getProfile().getId(), handle);
             if (stats != null && stats.games > 0) {
                 double score = stats.strength();
                 knownScoreTotal += score;
                 knownCount++;
-                seeds.add(new PlayerSeed(handle, handle, false, stats, score, true));
+                seeds.add(new PlayerSeed(handle, shown, false, stats, score, true));
             } else {
-                seeds.add(new PlayerSeed(handle, handle, false, null, 0.0, false));
+                seeds.add(new PlayerSeed(handle, shown, false, null, 0.0, false));
             }
         }
         for (SessionGuestRequest guest : guests) {
