@@ -2539,6 +2539,30 @@ public class CommunityCompetitionService {
                 .orElseThrow(() -> new IllegalArgumentException("O jogador não pertence à classificação desta comunidade"));
     }
 
+    /**
+     * "Editar jornada": replaces a round's result, teams and absences in one transaction. The new round keeps the
+     * game it came from, so that game still counts as recorded; standings are computed from rounds, so they follow.
+     */
+    public CommunityRoundResponse updateRound(Long communityId, Long roundId, String username,
+                                              CreateCommunityRoundRequest request) {
+        CommunityRound old = roundRepository.findById(roundId)
+                .orElseThrow(() -> new IllegalArgumentException("Jornada não encontrada"));
+        if (!old.getCommunity().getId().equals(communityId)) {
+            throw new IllegalArgumentException("A jornada não pertence a esta comunidade");
+        }
+        Long sourceSessionId = old.getSourceSessionId();
+        deleteRound(communityId, roundId, username);
+        roundRepository.flush();
+        CommunityRoundResponse created = createRound(communityId, username, request);
+        if (sourceSessionId != null && created != null && created.id() != null) {
+            roundRepository.findById(created.id()).ifPresent(round -> {
+                round.setSourceSessionId(sourceSessionId);
+                roundRepository.save(round);
+            });
+        }
+        return created;
+    }
+
     public void deleteRound(Long communityId, Long roundId, String username) {
         Profile actor = profile(username);
         requireAdmin(communityId, actor);

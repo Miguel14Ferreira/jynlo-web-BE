@@ -976,6 +976,15 @@ public class CommunityController {
         );
     }
 
+    @PutMapping("/{id}/rounds/{roundId}")
+    public ResponseEntity<CommunityRoundResponse> updateRound(
+            @PathVariable Long id,
+            @PathVariable Long roundId,
+            @RequestBody @Valid CreateCommunityRoundRequest request,
+            Authentication authentication) {
+        return ResponseEntity.ok(competitionService.updateRound(id, roundId, authentication.getName(), request));
+    }
+
     @DeleteMapping("/{id}/rounds/{roundId}")
     public ResponseEntity<Void> deleteRound(
             @PathVariable Long id,
