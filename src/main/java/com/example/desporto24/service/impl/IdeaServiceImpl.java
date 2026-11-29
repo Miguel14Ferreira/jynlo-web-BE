@@ -39,6 +39,9 @@ public class IdeaServiceImpl implements IdeaService {
     private final IdeaExtraAttachmentRepository extraAttachments;
     private final EmailService emailService;
     private final ProfileRepository profiles;
+    /** The contact form is public and emails the address typed in it: never let it be used to spam. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.security.SensitiveActionRateLimiter rateLimiter;
 
     @Override
     public void submitNewIdea(IdeaSubmissionRequest request) {
@@ -56,6 +59,11 @@ public class IdeaServiceImpl implements IdeaService {
     public void submitNewIdeaWithAttachments(IdeaSubmissionRequest request, List<MultipartFile> images) {
         if (images == null || images.size() > 8) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Máximo de 8 anexos");
+        }
+        if (rateLimiter != null) {
+            // One message per address every 10 minutes, and a small global pace for the anonymous form.
+            rateLimiter.requireCooldown("idea-email", request.email() == null ? "" : request.email(), java.time.Duration.ofMinutes(10));
+            rateLimiter.requireCooldown("idea-submit", "all", java.time.Duration.ofSeconds(10));
         }
         // Validate the entire batch before writing the parent row.
         List<ValidImage> validatedImages = images.stream().map(this::validateImage).toList();
