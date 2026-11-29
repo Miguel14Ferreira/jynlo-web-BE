@@ -15,6 +15,27 @@ import java.util.List;
 @RequestMapping("/api/stories")
 public class SocialStoryController {
     private final SocialStoryService stories;
+    private final com.example.desporto24.service.StoryInteractionService interactions;
+
+    public record VoteRequest(Integer option) {}
+    public record AnswerRequest(String text) {}
+
+    @GetMapping("/{id}/stickers/results")
+    public com.example.desporto24.service.StoryInteractionService.Results stickerResults(@PathVariable Long id, Authentication auth) {
+        return interactions.results(id, auth.getName());
+    }
+
+    @PostMapping("/{id}/stickers/{index}/vote")
+    public com.example.desporto24.service.StoryInteractionService.Results vote(@PathVariable Long id, @PathVariable int index,
+            @RequestBody VoteRequest request, Authentication auth) {
+        return interactions.vote(id, index, auth.getName(), request == null || request.option() == null ? -1 : request.option());
+    }
+
+    @PostMapping("/{id}/stickers/{index}/answer")
+    public com.example.desporto24.service.StoryInteractionService.Results answer(@PathVariable Long id, @PathVariable int index,
+            @RequestBody AnswerRequest request, Authentication auth) {
+        return interactions.answer(id, index, auth.getName(), request == null ? null : request.text());
+    }
 
     @GetMapping
     public List<StoryResponse> feed(Authentication auth) {

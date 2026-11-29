@@ -37,4 +37,15 @@ class StoryStickersTest {
         assertNull(StoryStickers.sanitize(" "));
         assertNull(StoryStickers.sanitize("[]"));
     }
+
+    @Test
+    void pollNeedsTwoShortOptionsAndQuestionNeedsAPrompt() {
+        String clean = StoryStickers.sanitize("[{\"type\":\"POLL\",\"text\":\"Quem ganha?\",\"options\":[\"Azuis\",\"Brancos\"]},{\"type\":\"QUESTION\",\"text\":\"Que campo preferes?\"}]");
+        assertEquals("Azuis", StoryStickers.at(clean, 0).path("options").get(0).asText());
+        assertEquals("QUESTION", StoryStickers.at(clean, 1).path("type").asText());
+        assertNull(StoryStickers.at(clean, 2));
+        assertThrows(IllegalArgumentException.class, () -> StoryStickers.sanitize("[{\"type\":\"POLL\",\"text\":\"x\",\"options\":[\"a\"]}]"));
+        assertThrows(IllegalArgumentException.class, () -> StoryStickers.sanitize("[{\"type\":\"POLL\",\"text\":\"x\",\"options\":[\"a\",\"" + "b".repeat(26) + "\"]}]"));
+        assertThrows(IllegalArgumentException.class, () -> StoryStickers.sanitize("[{\"type\":\"QUESTION\",\"text\":\"  \"}]"));
+    }
 }

@@ -14,17 +14,26 @@ import java.util.regex.Pattern;
  * Instagram-style Story stickers, sent by the clients as JSON and stored as a cleaned copy.
  * Only known types and fields survive; positions are percentages of the Story frame.
  * TEXT: extra text, COUNTDOWN: title + time, GAME: a Jynlo game (viewers open it, access is checked there),
- * MENTION: @username.
+ * MENTION: @username. POLL: question + 2 options (viewers vote). QUESTION: prompt (viewers answer privately).
  */
 public final class StoryStickers {
     public static final int MAX = 8;
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Set<String> TYPES = Set.of("TEXT", "COUNTDOWN", "GAME", "MENTION");
+    private static final Set<String> TYPES = Set.of("TEXT", "COUNTDOWN", "GAME", "MENTION", "POLL", "QUESTION");
     private static final Set<String> COLORS = Set.of("white", "black", "mint", "yellow", "red", "blue");
     private static final Set<String> STYLES = Set.of("plain", "pill", "outline");
     private static final Pattern USERNAME = Pattern.compile("^[A-Za-z0-9_.-]{1,40}$");
 
     private StoryStickers() {}
+
+    /** The cleaned sticker at index, or null. Used to check votes and answers against what was published. */
+    public static JsonNode at(String clean, int index) {
+        if (clean == null || index < 0) return null;
+        try {
+            JsonNode root = JSON.readTree(clean);
+            return root.isArray() && index < root.size() ? root.get(index) : null;
+        } catch (Exception e) { return null; }
+    }
 
     /** Returns the cleaned JSON, or null when there are no stickers. Throws IllegalArgumentException (400). */
     public static String sanitize(String raw) {
@@ -74,6 +83,20 @@ public final class StoryStickers {
                     if (!USERNAME.matcher(username).matches()) throw new IllegalArgumentException("Utilizador inválido");
                     clean.put("username", username);
                 }
+                case "POLL" -> {
+                    clean.put("text", text(item, 60, true));
+                    JsonNode options = item.path("options");
+                    if (!options.isArray() || options.size() != 2)
+                        throw new IllegalArgumentException("A sondagem precisa de 2 opções");
+                    ArrayNode cleanOptions = clean.putArray("options");
+                    for (JsonNode option : options) {
+                        String value = option.asText("").strip().replaceAll("\\s+", " ");
+                        if (value.isEmpty() || value.length() > 25 || value.codePoints().anyMatch(Character::isISOControl))
+                            throw new IllegalArgumentException("Cada opção pode ter até 25 caracteres");
+                        cleanOptions.add(value);
+                    }
+                }
+                case "QUESTION" -> clean.put("text", text(item, 60, true));
                 default -> throw new IllegalArgumentException("Tipo de autocolante desconhecido");
             }
             out.add(clean);
