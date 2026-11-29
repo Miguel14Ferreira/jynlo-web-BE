@@ -12,9 +12,17 @@ public final class ChatMessagePreview {
 
     public static String forText(String text) {
         if (text != null && text.startsWith("[JYNLO:GIPHY:1]")) return "🎞️ GIF";
+        if (isSticker(text)) return "🏷️ Sticker";
         if (SessionCallUp.isCallUp(text)) return "📣 Convocatória";
         if (ChatPoll.isPoll(text)) return ChatPoll.preview(text);
         return text;
+    }
+
+    /** Chat stickers are sent as "[JYNLO:STICKER:1]" followed by a short id from the built-in pack. */
+    public static final String STICKER_MARKER = "[JYNLO:STICKER:1]";
+    public static boolean isSticker(String text) {
+        return text != null && text.startsWith(STICKER_MARKER)
+                && text.substring(STICKER_MARKER.length()).matches("[a-z0-9-]{1,32}");
     }
 
     public static String forMessage(Chat message) {

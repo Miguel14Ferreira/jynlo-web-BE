@@ -41,4 +41,11 @@ class ChatMessagePreviewTest {
         assertNull(ChatMessagePreview.forText(null));
         assertNull(ChatMessagePreview.forMessage(null));
     }
+
+    @Test
+    void stickersShowAShortLabelAndRejectForgedPayloads() {
+        assertEquals("🏷️ Sticker", ChatMessagePreview.forText("[JYNLO:STICKER:1]golo"));
+        assertFalse(ChatMessagePreview.isSticker("[JYNLO:STICKER:1]<script>"));
+        assertEquals("[JYNLO:STICKER:1]", ChatMessagePreview.forText("[JYNLO:STICKER:1]"));
+    }
 }
