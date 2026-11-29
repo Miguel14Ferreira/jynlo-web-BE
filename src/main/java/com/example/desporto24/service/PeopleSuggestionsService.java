@@ -27,23 +27,10 @@ public class PeopleSuggestionsService {
 
     private final JdbcTemplate jdbc;
     private final PeopleYouMayKnowService followedBy;
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private LoginLocationService loginLocations;
 
     public PeopleSuggestionsService(JdbcTemplate jdbc, PeopleYouMayKnowService followedBy) {
         this.jdbc = jdbc;
         this.followedBy = followedBy;
-    }
-
-    private boolean automated(long id, Map<String, Object> row) {
-        String country = null;
-        try {
-            LoginLocationService.Place place = loginLocations == null ? null : loginLocations.latest(id);
-            country = place == null ? null : place.country();
-        } catch (RuntimeException ignored) {
-            // Without a known country the account is not treated as automated.
-        }
-        return AutomatedAccounts.looksAutomated((String) row.get("email"), (String) row.get("profile_pic_url"), country);
     }
 
     /** One candidate's best reason so far. */
@@ -158,7 +145,7 @@ public class PeopleSuggestionsService {
 
         Map<Long, Map<String, Object>> profiles = new HashMap<>();
         String in = String.join(",", Collections.nCopies(ranked.size(), "?"));
-        jdbc.queryForList("select id, username, full_name, nickname, profile_pic_url, email from profile where id in (" + in + ")"
+        jdbc.queryForList("select id, username, full_name, nickname, profile_pic_url from profile where id in (" + in + ")"
                         + " and moderation_suspended_at is null and coalesce(enabled, true)",
                 ranked.stream().map(p -> p.id).toArray())
                 .forEach(row -> profiles.put(((Number) row.get("id")).longValue(), row));
@@ -171,7 +158,7 @@ public class PeopleSuggestionsService {
             Map<String, Object> row = profiles.get(p.id);
             if (row == null) continue;
             String username = (String) row.get("username");
-            if (username == null || QaAccounts.isHidden(username) || automated(p.id, row)) continue;
+            if (username == null || QaAccounts.isHidden(username)) continue;
             out.add(new Suggestion(username, (String) row.get("full_name"), (String) row.get("nickname"),
                     (String) row.get("profile_pic_url"), p.reason, p.detail, p.count,
                     sent.contains(username.toLowerCase(Locale.ROOT))));

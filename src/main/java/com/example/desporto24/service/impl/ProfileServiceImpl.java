@@ -428,20 +428,8 @@ public class ProfileServiceImpl implements ProfileService {
                 .toList();
     }
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.example.desporto24.service.LoginLocationService discoveryLoginLocations;
-
     private boolean isQaDiscoveryAccount(Profile candidate) {
-        if (com.example.desporto24.service.QaAccounts.isHidden(candidate.getUsername())) return true;
-        String country = null;
-        try {
-            var place = discoveryLoginLocations == null ? null : discoveryLoginLocations.latest(candidate.getId());
-            country = place == null ? null : place.country();
-        } catch (RuntimeException ignored) {
-            // Unknown country: not treated as automated.
-        }
-        return com.example.desporto24.service.AutomatedAccounts.looksAutomated(
-                candidate.getEmail(), candidate.getProfilePicUrl(), country);
+        return com.example.desporto24.service.QaAccounts.isHidden(candidate.getUsername());
     }
 
     @Override
