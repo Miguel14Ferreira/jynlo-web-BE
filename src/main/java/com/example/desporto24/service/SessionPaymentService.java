@@ -246,6 +246,40 @@ public class SessionPaymentService {
     }
 
     /**
+     * Organiser only. Marks every player (or only the usernames given) as paid or unpaid in one go.
+     * Guests are addressed as "guest:{id}", the same key the payment list uses.
+     */
+    @Transactional
+    public Payments confirmMany(Long sessionId, String username, java.util.List<String> only, boolean paid) {
+        Access access = access(sessionId, username);
+        if (!access.organiser()) throw forbidden("Só o organizador pode confirmar pagamentos");
+        java.util.Set<String> wanted = only == null || only.isEmpty() ? null : only.stream()
+                .filter(java.util.Objects::nonNull).map(u -> u.trim().toLowerCase(java.util.Locale.ROOT))
+                .collect(java.util.stream.Collectors.toSet());
+        Instant now = Instant.now();
+        for (var guest : approvedGuests(sessionId)) {
+            if (wanted != null && !wanted.contains("guest:" + guest.getId())) continue;
+            if (paid == (guest.getPaidConfirmedAt() != null)) continue;
+            guest.setPaidConfirmedAt(paid ? now : null);
+            guestRequests.save(guest);
+        }
+        for (SessionParticipant player : active(sessionId)) {
+            if (player.getProfile() == null || player.getProfile().getUsername() == null) continue;
+            if (isOrganiser(access.session(), player.getProfile())) continue;
+            if (wanted != null && !wanted.contains(player.getProfile().getUsername().toLowerCase(java.util.Locale.ROOT))) continue;
+            SessionParticipantPayment row = payments.findById(player.getId()).orElseGet(() -> {
+                SessionParticipantPayment fresh = new SessionParticipantPayment();
+                fresh.setParticipantId(player.getId());
+                return fresh;
+            });
+            if (paid == (row.getConfirmedAt() != null)) continue;
+            row.setConfirmedAt(paid ? now : null);
+            save(row);
+        }
+        return view(access);
+    }
+
+    /**
      * Organiser only. The previous game is the one before this in the same
      * recurring series or, without a series, the organiser's previous game in
      * the same community. Only paid games count; empty when nothing is owed.

@@ -14,6 +14,7 @@ public class SessionPaymentController {
 
     public record MethodRequest(String method, String phone) {}
     public record PaidRequest(Boolean paid) {}
+    public record BatchRequest(java.util.List<String> usernames, Boolean paid) {}
 
     @GetMapping
     public SessionPaymentService.Payments get(@PathVariable Long id, Authentication auth) {
@@ -47,5 +48,12 @@ public class SessionPaymentController {
     public SessionPaymentService.Payments confirm(@PathVariable Long id, @PathVariable String username,
                                                   @RequestBody PaidRequest request, Authentication auth) {
         return service.confirm(id, auth.getName(), username, request != null && Boolean.TRUE.equals(request.paid()));
+    }
+
+    /** "Marcar todos como pago": every player still unpaid (or just the ones listed, e.g. to undo). */
+    @PostMapping("/players/batch")
+    public SessionPaymentService.Payments batch(@PathVariable Long id, @RequestBody BatchRequest request, Authentication auth) {
+        return service.confirmMany(id, auth.getName(), request == null ? null : request.usernames(),
+                request == null || request.paid() == null || request.paid());
     }
 }

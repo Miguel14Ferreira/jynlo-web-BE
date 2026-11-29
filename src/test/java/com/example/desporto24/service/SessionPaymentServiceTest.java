@@ -232,4 +232,17 @@ class SessionPaymentServiceTest {
         org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,
                 () -> service.confirm(7L, "ana", "guest:999", true));
     }
+
+    @Test
+    void organiserMarksEveryoneAsPaidAndCanUndoOnlyThoseOnes() {
+        service.setMethod(7L, "ana", "MBWAY", "912345678");
+        service.confirm(7L, "ana", "rui", true);
+        var all = service.confirmMany(7L, "ana", null, true);
+        assertEquals(2, all.players().stream().filter(p -> p.confirmedAt() != null).count());
+        var undo = service.confirmMany(7L, "ana", List.of("bea"), false);
+        assertNotNull(undo.players().stream().filter(p -> p.username().equals("rui")).findFirst().orElseThrow().confirmedAt(),
+                "undo only touches the players that were just marked");
+        assertNull(undo.players().stream().filter(p -> p.username().equals("bea")).findFirst().orElseThrow().confirmedAt());
+        assertThrows(ResponseStatusException.class, () -> service.confirmMany(7L, "rui", null, true));
+    }
 }
