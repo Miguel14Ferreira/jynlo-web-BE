@@ -32,7 +32,40 @@ public class AdminRecentAccountsService {
     public record RecentAccount(Long id, String username, String fullName, String email, Instant joinedAt,
                                 Instant lastLoginAt, boolean emailConfirmed, boolean hasPhoto,
                                 Instant suspendedAt, boolean locked, List<String> flags,
-                                String loginCountry, String loginCity) {}
+                                String loginCountry, String loginCity, String signInMethod, List<String> devices) {}
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    /** Google / Apple / Facebook / Email: which door the account came in through. */
+    static String signInMethod(Profile p) {
+        if (p.getGoogleSubject() != null && !p.getGoogleSubject().isBlank()) return "GOOGLE";
+        if (p.getAppleSubject() != null && !p.getAppleSubject().isBlank()) return "APPLE";
+        if (p.getFacebookSubject() != null && !p.getFacebookSubject().isBlank()) return "FACEBOOK";
+        return "EMAIL";
+    }
+
+    /** Where the account signed in from: "Android · Chrome", "Windows · Edge", "App android" (push), etc. */
+    private List<String> devices(Profile p) {
+        if (jdbc == null || p.getId() == null) return List.of();
+        List<String> out = new ArrayList<>();
+        try {
+            out.addAll(jdbc.queryForList("""
+                    select device_label from refresh_token_session where profile_id = ? and device_label is not null
+                     group by device_label order by min(created_at) limit 5
+                    """, String.class, p.getId()));
+            if (p.getUsername() != null) {
+                for (String platform : jdbc.queryForList(
+                        "select distinct lower(platform) from mobile_push_device where lower(username) = lower(?)",
+                        String.class, p.getUsername())) {
+                    out.add("App " + platform);
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Devices are a hint; the list still loads without them.
+        }
+        return List.copyOf(out);
+    }
 
     @Transactional(readOnly = true)
     public List<RecentAccount> recent(int days) {
@@ -56,7 +89,8 @@ public class AdminRecentAccountsService {
                     p.getLastLoginDate() == null ? null : p.getLastLoginDate().toInstant(),
                     Boolean.TRUE.equals(p.getEnabled()), !flags.contains("SEM_FOTO"),
                     p.getModerationSuspendedAt(), Boolean.FALSE.equals(p.getNotLocked()), List.copyOf(flags),
-                    place == null ? null : place.country(), place == null ? null : place.city()));
+                    place == null ? null : place.country(), place == null ? null : place.city(),
+                    signInMethod(p), devices(p)));
         }
         return out;
     }
