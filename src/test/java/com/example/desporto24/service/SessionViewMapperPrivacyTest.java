@@ -95,10 +95,11 @@ class SessionViewMapperPrivacyTest {
     }
 
     @Test
-    void outsiderCannotRecoverHiddenAddressFromLinkedVenue() {
+    void outsiderCannotRecoverHiddenAddressFromLinkedVenueOfAPrivateGame() {
         Profile creator = profile(1L, "creator");
         Profile outsider = profile(2L, "outsider");
         Session session = session(creator);
+        session.setPrivateGame(true);
         var venue = mock(com.example.desporto24.model.venue.Venue.class);
         session.setVenue(venue);
 
@@ -109,6 +110,37 @@ class SessionViewMapperPrivacyTest {
                 "A linked venue would expose its address, coordinates and public ID");
         assertFalse(response.canSeeExactAddress());
         verifyNoInteractions(venueService);
+    }
+
+    @Test
+    void publicGameAtACatalogueVenueShowsWhereItIsToEveryone() {
+        Profile creator = profile(1L, "creator");
+        Profile outsider = profile(2L, "outsider");
+        Session session = session(creator);
+        session.setMeetingPointInstructions("Portão lateral");
+        var venue = mock(com.example.desporto24.model.venue.Venue.class);
+        session.setVenue(venue);
+        when(venueService.toResponse(venue)).thenReturn(null);
+
+        SessionDetailResponse response = mapper.toDetail(session, outsider);
+
+        assertTrue(response.canSeeExactAddress());
+        assertEquals("Rua do Campo", response.address());
+        assertNull(response.meetingPointInstructions(), "the entry gate stays with players");
+        assertFalse(response.joined());
+    }
+
+    @Test
+    void publicGameWithAHandTypedPlaceShowsItOnlyWhenTheOrganiserChose() {
+        Profile creator = profile(1L, "creator");
+        Profile outsider = profile(2L, "outsider");
+        Session session = session(creator);
+
+        assertFalse(mapper.toDetail(session, outsider).canSeeExactAddress());
+        session.setShowAddressPublicly(true);
+        assertEquals("Rua do Campo", mapper.toDetail(session, outsider).address());
+        session.setPrivateGame(true);
+        assertNull(mapper.toDetail(session, outsider).address(), "never for private games");
     }
 
     @Test

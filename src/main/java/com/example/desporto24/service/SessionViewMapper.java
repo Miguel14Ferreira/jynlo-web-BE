@@ -136,7 +136,7 @@ public class SessionViewMapper {
             return index < 0 ? null : index + 1;
         }).orElse(null);
 
-        boolean canSeeExactAddress = creator || participant;
+        boolean enrolled = creator || participant;
         int participantCount = SessionCapacity.totalConfirmed(session,
                 participantRepository.countBySessionIdAndState(session.getId(), ParticipantState.ACTIVE));
         boolean publicAudience = session.getAudience() == SessionAudience.PUBLIC
@@ -144,6 +144,10 @@ public class SessionViewMapper {
         boolean canSharePublicly = publicAudience
                 && !Boolean.TRUE.equals(session.getPrivateGame())
                 && !Boolean.FALSE.equals(session.getEnabled());
+        // People deciding whether to go want to know where it is: a public game at a catalogue venue (a public
+        // place) shows its address to everyone, and so does a public game whose organiser chose so.
+        boolean canSeeExactAddress = enrolled || canSharePublicly
+                && (session.getVenue() != null || Boolean.TRUE.equals(session.getShowAddressPublicly()));
 
         return new SessionDetailResponse(
                 session.getId(),
@@ -159,7 +163,7 @@ public class SessionViewMapper {
                 session.getProfile() == null ? null : session.getProfile().getUsername(),
                 canSeeExactAddress ? session.getAddress() : null,
                 canSeeExactAddress,
-                creator || participant,
+                enrolled,
                 waitlistEntry.isPresent(),
                 waitlistPosition,
                 session.getGamePhoto(),
@@ -191,7 +195,7 @@ public class SessionViewMapper {
                 session.getPlayFormat(),
                 // This may specify an entry gate, so keep it private just like
                 // the precise street and nested venue GPS coordinates.
-                canSeeExactAddress ? session.getMeetingPointInstructions() : null,
+                enrolled ? session.getMeetingPointInstructions() : null,
                 SessionMinimumPlayers.required(session),
                 session.getAirsoftGameType(),
                 session.getDescription(),
