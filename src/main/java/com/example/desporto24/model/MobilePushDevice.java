@@ -35,4 +35,8 @@ public class MobilePushDevice {
     /** This app can ring like a phone call from a data-only push (Android, app 1.3.3+). */
     @Column(name = "call_ringer", nullable = false)
     private boolean callRinger;
+
+    /** iPhone VoIP (PushKit) token: rings the native call screen through Apple directly. */
+    @Column(name = "voip_token", length = 200)
+    private String voipToken;
 }

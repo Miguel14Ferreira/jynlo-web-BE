@@ -37,6 +37,20 @@ public class MobilePushDeliveryService {
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(3)).build();
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ApnsVoipSender voip;
+
+    /** iPhone: VoIP push straight to Apple so the native call screen rings. False = use the normal alert. */
+    boolean ringIphone(com.example.desporto24.model.MobilePushDevice device, String caller) {
+        if (caller == null || !caller.matches("[A-Za-z0-9._@-]{1,128}")) return false;
+        var result = voip.ring(device.getVoipToken(), Map.of("kind", "call", "caller", caller));
+        if (result == ApnsVoipSender.Result.BAD_TOKEN) {
+            device.setVoipToken(null);
+            try { devices.save(device); } catch (RuntimeException ignored) { /* next registration fixes it */ }
+        }
+        return result == ApnsVoipSender.Result.SENT;
+    }
+
     /** Optional so older wiring and tests keep working; without it chat alerts stay generic. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.desporto24.repository.NotificationsRepository storedAlerts;
@@ -110,6 +124,8 @@ public class MobilePushDeliveryService {
             if (!account.equals(device.getUsername())) continue;
             if ("CALL_INCOMING".equals(event.category()) && device.isCallRinger()
                     && ringFor(device.getPushToken(), event.relatedUsername(), device.getLanguage())) continue;
+            if ("CALL_INCOMING".equals(event.category()) && device.getVoipToken() != null && voip != null
+                    && ringIphone(device, event.relatedUsername())) continue;
             deliver(device.getDeviceId(),device.getPushToken(), event.notificationId(), event.category(), device.getLanguage(), preview);
         }
     }

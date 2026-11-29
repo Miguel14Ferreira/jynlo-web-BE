@@ -626,3 +626,5 @@ databaseChangeLog:
       file: db/changelog/changes/2026-11-29-live-started-notification.yaml
   - include:
       file: db/changelog/changes/2026-11-29-push-call-ringer.yaml
+  - include:
+      file: db/changelog/changes/2026-11-29-push-voip-token.yaml

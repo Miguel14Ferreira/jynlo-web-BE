@@ -18,9 +18,13 @@ import java.util.UUID;
 public class MobilePushDeviceService {
     private final MobilePushDeviceRepository repository;
 
-    public record Registration(String deviceId, String expoPushToken, String platform, String language, Boolean callRinger) {
-        public Registration(String deviceId, String expoPushToken, String platform) { this(deviceId, expoPushToken, platform, null, null); }
-        public Registration(String deviceId, String expoPushToken, String platform, String language) { this(deviceId, expoPushToken, platform, language, null); }
+    public record Registration(String deviceId, String expoPushToken, String platform, String language, Boolean callRinger,
+                               String voipToken) {
+        public Registration(String deviceId, String expoPushToken, String platform) { this(deviceId, expoPushToken, platform, null, null, null); }
+        public Registration(String deviceId, String expoPushToken, String platform, String language) { this(deviceId, expoPushToken, platform, language, null, null); }
+        public Registration(String deviceId, String expoPushToken, String platform, String language, Boolean callRinger) {
+            this(deviceId, expoPushToken, platform, language, callRinger, null);
+        }
     }
 
     /** Only the languages the app ships; anything else falls back to Portuguese. */
@@ -76,6 +80,9 @@ public class MobilePushDeviceService {
         device.setPlatform(platform);
         device.setLanguage(language(registration.language()));
         device.setCallRinger("android".equals(platform) && Boolean.TRUE.equals(registration.callRinger()));
+        // Only kept when it looks like a real PushKit token; anything else clears it.
+        device.setVoipToken("ios".equals(platform) && ApnsVoipSender.validToken(registration.voipToken())
+                ? registration.voipToken().toLowerCase(Locale.ROOT) : null);
         device.setUpdatedAt(Instant.now());
         repository.save(device);
         return new RegistrationStatus(true);
