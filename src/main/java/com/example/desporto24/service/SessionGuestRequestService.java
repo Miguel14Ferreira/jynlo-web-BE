@@ -251,6 +251,8 @@ public class SessionGuestRequestService {
         return List.copyOf(result);
     }
 
+    static final int MAX_GUEST_WAITLIST=10;
+
     @Transactional
     public GuestReceipt request(Long sessionId,GuestRequestInput input) {
         Session session=locked(sessionId);
@@ -266,6 +268,10 @@ public class SessionGuestRequestService {
         // A full game puts the guest on the waiting list (PENDING) instead of refusing:
         // the first freed place goes to them, after registered players already waiting.
         boolean waitlisted=SessionCapacity.remainingPlaces(session,active)<=0;
+        // A shared link must not let anyone fill the waiting list with invented names.
+        if(waitlisted && requests.findBySessionIdAndStatusOrderByCreatedAtAsc(sessionId,
+                SessionGuestRequest.State.PENDING).size()>=MAX_GUEST_WAITLIST)
+            throw conflict("A lista de espera deste jogo está cheia");
         boolean picked=input.playerId()!=null;
         boolean typed=input.newName()!=null&&!input.newName().isBlank();
         if(picked==typed)throw invalid("Escolhe um jogador ou indica um nome novo");
