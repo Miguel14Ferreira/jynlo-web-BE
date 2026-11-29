@@ -28,6 +28,19 @@ class MobilePushDeviceServiceTest {
     }
 
     @Test
+    void onlyAndroidAppsThatSayTheyCanRingAreRungDirectly() {
+        when(repository.findByPushToken(TOKEN)).thenReturn(Optional.empty());
+        when(repository.findById(DEVICE)).thenReturn(Optional.empty());
+        service.register("player",new MobilePushDeviceService.Registration(DEVICE,TOKEN,"android","pt",true));
+        verify(repository).save(argThat(MobilePushDevice::isCallRinger));
+        reset(repository);
+        when(repository.findByPushToken(TOKEN)).thenReturn(Optional.empty());
+        when(repository.findById(DEVICE)).thenReturn(Optional.empty());
+        service.register("player",new MobilePushDeviceService.Registration(DEVICE,TOKEN,"ios","pt",true));
+        verify(repository).save(argThat(device->!device.isCallRinger()));
+    }
+
+    @Test
     void preventsTokenTransferToAnotherAccount() {
         var previous=new MobilePushDevice();
         previous.setDeviceId(DEVICE);

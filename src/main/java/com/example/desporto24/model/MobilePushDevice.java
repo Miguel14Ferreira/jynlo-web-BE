@@ -31,4 +31,8 @@ public class MobilePushDevice {
     /** App language on this device ("pt" or "en"), used for the lock-screen text. */
     @Column(name = "language", length = 5)
     private String language;
+
+    /** This app can ring like a phone call from a data-only push (Android, app 1.3.3+). */
+    @Column(name = "call_ringer", nullable = false)
+    private boolean callRinger;
 }

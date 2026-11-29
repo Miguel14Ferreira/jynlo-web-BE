@@ -34,10 +34,12 @@ public class CallNotificationService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void answered(String caller, String callee) {
         safely(() -> clearRinging(callee, caller));
+        events.publishEvent(new MobilePushDeliveryService.CallRingStopped(callee, caller));
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void missed(String caller, String callee) {
+        events.publishEvent(new MobilePushDeliveryService.CallRingStopped(callee, caller));
         safely(() -> {
             clearRinging(callee, caller);
             create(callee, caller, NotificationType.CALL_MISSED,

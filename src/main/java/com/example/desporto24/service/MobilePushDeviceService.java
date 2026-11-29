@@ -18,8 +18,9 @@ import java.util.UUID;
 public class MobilePushDeviceService {
     private final MobilePushDeviceRepository repository;
 
-    public record Registration(String deviceId, String expoPushToken, String platform, String language) {
-        public Registration(String deviceId, String expoPushToken, String platform) { this(deviceId, expoPushToken, platform, null); }
+    public record Registration(String deviceId, String expoPushToken, String platform, String language, Boolean callRinger) {
+        public Registration(String deviceId, String expoPushToken, String platform) { this(deviceId, expoPushToken, platform, null, null); }
+        public Registration(String deviceId, String expoPushToken, String platform, String language) { this(deviceId, expoPushToken, platform, language, null); }
     }
 
     /** Only the languages the app ships; anything else falls back to Portuguese. */
@@ -74,6 +75,7 @@ public class MobilePushDeviceService {
         device.setPushToken(pushToken);
         device.setPlatform(platform);
         device.setLanguage(language(registration.language()));
+        device.setCallRinger("android".equals(platform) && Boolean.TRUE.equals(registration.callRinger()));
         device.setUpdatedAt(Instant.now());
         repository.save(device);
         return new RegistrationStatus(true);

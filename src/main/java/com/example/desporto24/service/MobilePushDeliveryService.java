@@ -108,7 +108,56 @@ public class MobilePushDeliveryService {
                 devices.findTop20ByUsernameOrderByUpdatedAtDesc(account);
         for (var device : recipients) {
             if (!account.equals(device.getUsername())) continue;
+            if ("CALL_INCOMING".equals(event.category()) && device.isCallRinger()
+                    && ringFor(device.getPushToken(), event.relatedUsername(), device.getLanguage())) continue;
             deliver(device.getDeviceId(),device.getPushToken(), event.notificationId(), event.category(), device.getLanguage(), preview);
+        }
+    }
+
+    /** The callee answered elsewhere, declined, or the caller gave up: stop the phone ringing. */
+    public record CallRingStopped(String username, String caller) {}
+
+    @Async("jynloPushExecutor")
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void ringStopped(CallRingStopped event) {
+        if (!enabled || accessToken == null || accessToken.isBlank() || event.username() == null) return;
+        String account = event.username().toLowerCase(Locale.ROOT);
+        for (var device : devices.findTop20ByUsernameOrderByUpdatedAtDesc(account)) {
+            if (!account.equals(device.getUsername()) || !device.isCallRinger()) continue;
+            sendData(device.getPushToken(), Map.of("kind", "call-ended",
+                    "caller", event.caller() == null ? "" : event.caller()), 60);
+        }
+    }
+
+    /**
+     * Data-only push: the app wakes up in the background and shows a full-screen,
+     * continuously ringing call (Android). Carries only the caller's username,
+     * which the callee already sees on the lock screen of any normal call alert.
+     */
+    boolean ringFor(String token, String caller, String language) {
+        if (caller == null || !caller.matches("[A-Za-z0-9._@-]{1,128}")) return false;
+        boolean en = "en".equals(language);
+        return sendData(token, Map.of("kind", "call", "caller", caller,
+                "title", en ? "Incoming call" : "Chamada a entrar",
+                "body", en ? caller + " is calling you" : caller + " está a ligar-te"), 45);
+    }
+
+    private boolean sendData(String token, Map<String, Object> data, int ttl) {
+        try {
+            var payload = new java.util.LinkedHashMap<String, Object>();
+            payload.put("to", token);
+            payload.put("data", data);
+            payload.put("priority", "high");
+            payload.put("ttl", ttl);
+            HttpRequest request = HttpRequest.newBuilder(EXPO_SEND)
+                    .timeout(Duration.ofSeconds(5))
+                    .header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer " + accessToken)
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(payload))).build();
+            return http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode() == 200;
+        } catch (Exception e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            return false;
         }
     }
 
