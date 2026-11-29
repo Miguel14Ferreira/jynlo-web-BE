@@ -53,6 +53,12 @@ public class SessionGuestRequestController {
             @PathVariable Long sessionId,@RequestBody Map<String,String> body){
         return guests.roster(sessionId,required(body).get("token"));
     }
+    /** Who is waiting for a place (organiser, participants and people waiting). */
+    @GetMapping("/waitlist")
+    public List<SessionGuestRequestService.WaitlistEntry> waitlist(
+            @PathVariable Long sessionId, Authentication auth) {
+        return guests.waitlist(sessionId,auth==null?null:auth.getName());
+    }
     /** Participant display roster only, never the organizer's guest administration DTO. */
     @GetMapping("/guest-confirmed-guests")
     public List<SessionGuestRequestService.ConfirmedGuest> confirmedGuestsForParticipant(

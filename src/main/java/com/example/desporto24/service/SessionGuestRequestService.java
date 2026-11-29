@@ -176,6 +176,34 @@ public class SessionGuestRequestService {
                 .toList());
     }
 
+    /** Waiting list, in promotion order: registered players first, then invitation guests. */
+    public record WaitlistEntry(int position,String name,String username,boolean guest) {}
+
+    @Transactional(readOnly=true)
+    public List<WaitlistEntry> waitlist(Long sessionId,String username) {
+        Session session=sessions.findById(sessionId)
+                .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Sessão não encontrada"));
+        if(username==null||username.isBlank())throw new AccessDeniedException("Acesso não autorizado");
+        boolean creator=session.getProfile()!=null
+                && username.equalsIgnoreCase(session.getProfile().getUsername());
+        if(!creator){
+            Profile viewer=profiles.findUserByUsernameIgnoreCase(username)
+                    .orElseThrow(()->new AccessDeniedException("Acesso não autorizado"));
+            if(!participants.existsBySessionIdAndProfileIdAndState(sessionId,viewer.getId(),ParticipantState.ACTIVE)
+                    && waitlist.findBySessionIdAndProfileId(sessionId,viewer.getId()).isEmpty())
+                throw new AccessDeniedException("Apenas participantes podem ver a lista de espera");
+        }
+        List<WaitlistEntry> out=new java.util.ArrayList<>();
+        for(var entry:waitlist.findBySessionIdOrderByPriorityTierAscCreatedAtAsc(sessionId)){
+            String u=entry.getProfile().getUsername();
+            out.add(new WaitlistEntry(out.size()+1,u,u,false));
+        }
+        for(var guest:requests.findBySessionIdAndStatusOrderByCreatedAtAsc(sessionId,SessionGuestRequest.State.PENDING)){
+            out.add(new WaitlistEntry(out.size()+1,guest.getDisplayName(),null,true));
+        }
+        return out;
+    }
+
     /** Participant-only display identities. Never expose guest notes, receipts or contacts. */
     public record ConfirmedGuest(Long id,String name,String teamCode) {}
 
