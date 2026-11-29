@@ -126,6 +126,8 @@ public class SocialFeedService {
 
     @Autowired(required = false)
     private com.example.desporto24.repository.social.HiddenFeedPostRepository hiddenFeedPosts;
+    @Autowired(required = false)
+    private com.example.desporto24.repository.social.SavedFeedPostRepository savedFeedPosts;
 
 
     public FeedItemResponse createPost(
@@ -521,6 +523,54 @@ public class SocialFeedService {
                 .map(post -> postItem(post, viewer)).toList();
     }
 
+    /** "Guardados": a viewer keeps a post they can see, privately. */
+    @Transactional
+    public void savePost(Long postId, String username) {
+        Profile viewer = profile(username);
+        if (savedFeedPosts == null) throw new IllegalStateException("Saved post storage unavailable");
+        SocialPost post = postRepository.findById(postId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Publicação indisponível"));
+        if (post.getActivityType() != null
+                || userBlockService.isBlockedBetween(viewer, post.getAuthor())
+                || !canViewPrivatePosts(viewer, post.getAuthor()))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Publicação indisponível");
+        if (!savedFeedPosts.existsByViewerIdAndPostId(viewer.getId(), postId)) {
+            var saved = new com.example.desporto24.model.social.SavedFeedPost();
+            saved.setViewerId(viewer.getId());
+            saved.setPostId(postId);
+            saved.setCreatedAt(java.time.Instant.now());
+            savedFeedPosts.save(saved);
+        }
+    }
+
+    public void unsavePost(Long postId, String username) {
+        Profile viewer = profile(username);
+        if (savedFeedPosts == null) throw new IllegalStateException("Saved post storage unavailable");
+        savedFeedPosts.deleteByViewerIdAndPostId(viewer.getId(), postId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Long> savedPostIds(String username) {
+        Profile viewer = profile(username);
+        if (savedFeedPosts == null) return List.of();
+        return savedFeedPosts.findTop200ByViewerIdOrderByIdDesc(viewer.getId()).stream()
+                .map(com.example.desporto24.model.social.SavedFeedPost::getPostId).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<FeedItemResponse> savedPosts(String username) {
+        Profile viewer = profile(username);
+        List<Long> ids = savedPostIds(username);
+        if (ids.isEmpty()) return List.of();
+        Map<Long, SocialPost> postsById = postRepository.findAllById(ids).stream()
+                .filter(post -> post.getActivityType() == null
+                         && !userBlockService.isBlockedBetween(viewer, post.getAuthor())
+                         && canViewPrivatePosts(viewer, post.getAuthor()))
+                .collect(Collectors.toMap(SocialPost::getId, Function.identity()));
+        return ids.stream().map(postsById::get).filter(java.util.Objects::nonNull)
+                .map(post -> postItem(post, viewer)).toList();
+    }
+
     public void unhidePost(Long postId, String username) {
         Profile viewer = profile(username);
         if (hiddenFeedPosts == null) throw new IllegalStateException("Hidden post storage unavailable");
@@ -544,6 +594,7 @@ public class SocialFeedService {
         commentRepository.deleteByPostId(postId);
         // Remove viewers' preferences before removing the underlying publication.
         if (hiddenFeedPosts != null) hiddenFeedPosts.deleteByPostId(postId);
+        if (savedFeedPosts != null) savedFeedPosts.deleteByPostId(postId);
         postRepository.delete(post);
         postRepository.flush();
 

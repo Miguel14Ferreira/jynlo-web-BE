@@ -208,6 +208,28 @@ public class SocialFeedController {
                 content, location, files, replaceMedia);
     }
 
+    @GetMapping("/posts/saved")
+    public List<FeedItemResponse> savedPosts(Authentication authentication) {
+        return feedService.savedPosts(authentication.getName());
+    }
+
+    @GetMapping("/posts/saved/ids")
+    public List<Long> savedPostIds(Authentication authentication) {
+        return feedService.savedPostIds(authentication.getName());
+    }
+
+    @PutMapping("/posts/{postId}/save")
+    public ResponseEntity<Void> savePost(@PathVariable Long postId, Authentication authentication) {
+        feedService.savePost(postId, authentication.getName());
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/posts/{postId}/save")
+    public ResponseEntity<Void> unsavePost(@PathVariable Long postId, Authentication authentication) {
+        feedService.unsavePost(postId, authentication.getName());
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/posts/hidden")
     public List<FeedItemResponse> hiddenPosts(Authentication authentication) {
         return feedService.hiddenPosts(authentication.getName());
