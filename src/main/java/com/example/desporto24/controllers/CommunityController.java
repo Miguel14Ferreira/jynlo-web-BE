@@ -131,6 +131,12 @@ public class CommunityController {
         return ResponseEntity.of(service.myPendingJoinRequest(id, authentication.getName()));
     }
 
+    @DeleteMapping("/{id}/join-requests/me")
+    public ResponseEntity<Void> cancelMyJoinRequest(@PathVariable Long id, Authentication authentication) {
+        service.cancelMyJoinRequest(id, authentication.getName());
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/{id}/join-requests/{requestId}/accept")
     public ResponseEntity<CommunityResponse> acceptJoinRequest(
             @PathVariable Long id,

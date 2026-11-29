@@ -43,8 +43,12 @@ public class CommunityPreviewService {
                   union select owner_profile_id from community where id = ?) m
                 """, Integer.class, communityId, communityId);
         int memberCount = members == null ? 0 : members;
+        Object created = c.get("created_at");
+        String createdAt = created instanceof Timestamp t ? t.toInstant().toString()
+                : created == null ? null : created.toString();
         if (!"PUBLIC".equals(String.valueOf(c.get("visibility")))) {
-            return new Preview(false, memberCount, null, null, 0, 0, List.of(), List.of(), List.of());
+            // Private: only how many members and how old it is; nobody's name, games or place.
+            return new Preview(false, memberCount, createdAt, null, 0, 0, List.of(), List.of(), List.of());
         }
         Long me = jdbc.queryForList("select id from profile where lower(username) = lower(?)", Long.class, viewer)
                 .stream().findFirst().orElse(-1L);
@@ -98,9 +102,6 @@ public class CommunityPreviewService {
                     rs.getString(4), rs.getInt(5));
         }, communityId, GAMES_SHOWN);
 
-        Object created = c.get("created_at");
-        String createdAt = created instanceof Timestamp t ? t.toInstant().toString()
-                : created == null ? null : created.toString();
         String city = (String) c.get("habitual_city");
         return new Preview(true, memberCount, createdAt, city == null || city.isBlank() ? null : city.trim(),
                 recent == null ? 0 : recent, friendCount, shown, admins, upcoming);

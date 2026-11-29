@@ -257,6 +257,18 @@ public class CommunityManagementService {
                 .map(this::toJoinRequestResponse);
     }
 
+    /** The requester changes their mind: their own pending request disappears. */
+    public void cancelMyJoinRequest(Long communityId, String username) {
+        Profile current = profile(username);
+        community(communityId);
+        joinRequestRepository
+                .findByCommunityIdAndRequesterIdAndStatus(communityId, current.getId(), CommunityInviteStatus.PENDING)
+                .ifPresent(request -> {
+                    request.setStatus(CommunityInviteStatus.CANCELLED);
+                    joinRequestRepository.save(request);
+                });
+    }
+
     public CommunityResponse acceptJoinRequest(Long communityId, Long requestId, String username) {
         Profile actor = profile(username);
         requireAdmin(communityId, actor);
