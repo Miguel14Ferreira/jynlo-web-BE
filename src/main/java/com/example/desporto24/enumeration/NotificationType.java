@@ -46,5 +46,7 @@ public enum NotificationType {
     /** A call to the recipient ended before being answered. */
     CALL_MISSED,
     /** Venue claims and Jynlo court booking requests: new request, confirmed, declined, cancelled. */
-    VENUE_BOOKING
+    VENUE_BOOKING,
+    /** Someone the recipient follows started a live. */
+    LIVE_STARTED
 }

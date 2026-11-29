@@ -622,3 +622,5 @@ databaseChangeLog:
       file: db/changelog/changes/2026-11-29-people-suggestion-dismissal.yaml
   - include:
       file: db/changelog/changes/2026-11-29-session-show-address.yaml
+  - include:
+      file: db/changelog/changes/2026-11-29-live-started-notification.yaml

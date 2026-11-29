@@ -44,6 +44,10 @@ public class PersonalLiveService {
         else realtime.publishPersonalLiveInvalidated();
     }
     private final ConcurrentHashMap<Long,String> pendingClose = new ConcurrentHashMap<>();
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private PersonalLiveNotifier notifier;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private PersonalLiveExtrasService extras;
 
     @Value("${LIVEKIT_URL:}") private String serverUrl;
     @Value("${LIVEKIT_API_KEY:}") private String apiKey;
@@ -99,6 +103,15 @@ public class PersonalLiveService {
             .host(host).title(title.strip()).status(Status.LIVE)
             .createdAt(now).hostHeartbeatAt(now).build());
         afterCommitLiveChange();
+        if (notifier!=null) {
+            String liveTitle=event.getTitle();
+            Runnable notify=() -> { try { notifier.liveStarted(host,liveTitle); } catch (RuntimeException ignored) { } };
+            if (TransactionSynchronizationManager.isSynchronizationActive())
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override public void afterCommit() { notify.run(); }
+                });
+            else notify.run();
+        }
         return view(event,host);
     }
 
@@ -133,6 +146,7 @@ public class PersonalLiveService {
         event.setEndedAt(Instant.now());
         Event ended=view(events.save(event),host);
         queueClose(id);
+        if (extras!=null) extras.forget(id);
         afterCommitLiveChange();
         return ended;
     }
