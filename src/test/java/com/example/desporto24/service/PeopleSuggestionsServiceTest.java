@@ -16,6 +16,10 @@ class PeopleSuggestionsServiceTest {
                 .isGreaterThan(PeopleSuggestionsService.score(PeopleSuggestionsService.Reason.MUTUAL_FRIEND, 1));
         assertThat(PeopleSuggestionsService.score(PeopleSuggestionsService.Reason.FOLLOWED_BY, 1))
                 .isGreaterThan(PeopleSuggestionsService.score(PeopleSuggestionsService.Reason.NEARBY_SPORT, 1));
+        assertThat(PeopleSuggestionsService.score(PeopleSuggestionsService.Reason.NEARBY_SPORT, 1))
+                .isGreaterThan(PeopleSuggestionsService.score(PeopleSuggestionsService.Reason.NEW_ON_JYNLO, 1));
+        assertThat(PeopleSuggestionsService.score(PeopleSuggestionsService.Reason.NEW_ON_JYNLO, 1))
+                .isGreaterThan(PeopleSuggestionsService.score(PeopleSuggestionsService.Reason.SUGGESTED, 1));
     }
 
     @Test

@@ -17,7 +17,7 @@ import java.util.*;
 @Service
 public class PeopleSuggestionsService {
 
-    public enum Reason { PLAYED_TOGETHER, COMMUNITY, MUTUAL_FRIEND, FOLLOWED_BY, NEARBY_SPORT }
+    public enum Reason { PLAYED_TOGETHER, COMMUNITY, MUTUAL_FRIEND, FOLLOWED_BY, NEARBY_SPORT, NEW_ON_JYNLO, SUGGESTED }
 
     public record Suggestion(String username, String fullName, String nickname, String profilePicUrl,
                              Reason reason, String detail, int count, boolean requestSent) {}
@@ -50,6 +50,8 @@ public class PeopleSuggestionsService {
             case MUTUAL_FRIEND -> 400 + n * 15;
             case FOLLOWED_BY -> 300 + n * 10;
             case NEARBY_SPORT -> 100;
+            case NEW_ON_JYNLO -> 20;
+            case SUGGESTED -> 10;
         };
     }
 
@@ -132,6 +134,18 @@ public class PeopleSuggestionsService {
                 if (shared != null) pick(picks, rs.getLong(1)).offer(Reason.NEARBY_SPORT, shared, 1, score(Reason.NEARBY_SPORT, 1));
             }, meId, myTown);
         }
+
+        // Few connections yet: fill the list with other people on Jynlo, newest first, like the feed card does.
+        jdbc.query("""
+                select id, join_date from profile
+                 where id <> ? and coalesce(enabled, true) and moderation_suspended_at is null
+                 order by id desc limit 60
+                """, rs -> {
+            java.sql.Timestamp joined = rs.getTimestamp(2);
+            boolean recent = joined != null && joined.toInstant().isAfter(java.time.Instant.now().minus(java.time.Duration.ofDays(30)));
+            Reason reason = recent ? Reason.NEW_ON_JYNLO : Reason.SUGGESTED;
+            pick(picks, rs.getLong(1)).offer(reason, null, 1, score(reason, 1));
+        }, meId);
 
         picks.remove(meId);
         if (picks.isEmpty()) return List.of();
