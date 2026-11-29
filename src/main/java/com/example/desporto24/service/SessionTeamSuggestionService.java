@@ -167,8 +167,11 @@ public class SessionTeamSuggestionService {
         }
         if ("RANDOM".equals(source) || "MANUAL".equals(source)) {
             List<SessionTeamPlayerResponse> shuffled = new ArrayList<>();
+            Map<Long, String> names = communityNames(session);
             for (SessionParticipant p : participants) {
-                shuffled.add(new SessionTeamPlayerResponse(p.getProfile().getUsername(), 0, false, 0, 0, 0, 0));
+                String handle = p.getProfile().getUsername();
+                shuffled.add(new SessionTeamPlayerResponse(handle, 0, false, 0, 0, 0, 0,
+                        names.getOrDefault(p.getProfile().getId(), handle), false));
             }
             for (SessionGuestRequest g : guests) {
                 shuffled.add(new SessionTeamPlayerResponse("guest:" + g.getId(), 0, false, 0, 0, 0, 0,
@@ -402,5 +405,25 @@ public class SessionTeamSuggestionService {
                     + (cleanSheets * 0.25);
             return weighted / games;
         }
+    }
+
+    /** The name each member has in this community's ranking ("Ferreirinha" for @TMF14). */
+    private Map<Long, String> communityNames(Session session) {
+        Map<Long, String> names = new HashMap<>();
+        if (historicalLinks == null) return names;
+        Long communityId;
+        try {
+            var community = TeamBalancingSportPolicy.rankingCommunity(session);
+            communityId = community == null ? null : community.getId();
+        } catch (RuntimeException ignored) {
+            return names;
+        }
+        if (communityId == null) return names;
+        for (var link : historicalLinks.findByCommunityIdAndStatus(communityId, "ACCEPTED")) {
+            if (link.getProfile() == null || link.getPlayer() == null) continue;
+            String name = link.getPlayer().getDisplayName();
+            if (name != null && !name.isBlank()) names.putIfAbsent(link.getProfile().getId(), name.strip());
+        }
+        return names;
     }
 }

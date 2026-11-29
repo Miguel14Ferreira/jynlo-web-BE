@@ -80,6 +80,9 @@ import static com.example.desporto24.constant.UserImplConstant.NO_USER_FOUND_BY_
 @Service
 @RequiredArgsConstructor
 public class SessionServiceImpl implements SessionService {
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.repository.community.CommunityHistoricalPlayerLinkRepository participantHistoricalLinks;
+
 
     private final SessionRepository sessionRepository;
     private final ProfileRepository profileRepository;
@@ -779,6 +782,16 @@ public class SessionServiceImpl implements SessionService {
             );
         }
 
+        // The name each member has in the community ranking ("Ferreirinha" for @TMF14).
+        java.util.Map<Long, String> communityNames = new java.util.HashMap<>();
+        var rankingCommunity = com.example.desporto24.service.TeamBalancingSportPolicy.rankingCommunity(session);
+        if (participantHistoricalLinks != null && rankingCommunity != null) {
+            for (var link : participantHistoricalLinks.findByCommunityIdAndStatus(rankingCommunity.getId(), "ACCEPTED")) {
+                if (link.getProfile() == null || link.getPlayer() == null) continue;
+                String name = link.getPlayer().getDisplayName();
+                if (name != null && !name.isBlank()) communityNames.putIfAbsent(link.getProfile().getId(), name.strip());
+            }
+        }
         return participantRepository
                 .findBySessionIdAndStateOrderByJoinedAtAsc(sessionId, ParticipantState.ACTIVE)
                 .stream()
@@ -788,7 +801,10 @@ public class SessionServiceImpl implements SessionService {
                         participant.getAttendanceStatus(),
                         participant.getJoinedAt(),
                         participant.getTeamCode(),
-                        participant.getProfile().getProfilePicUrl()
+                        participant.getProfile().getProfilePicUrl(),
+                        communityNames.getOrDefault(participant.getProfile().getId(),
+                                participant.getProfile().getUsername()),
+                        false
                 ))
                 .toList();
     }
