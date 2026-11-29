@@ -335,6 +335,7 @@ public class SessionGuestRequestService {
         return new GuestPayment(session.getPriceAmount(), method, phone, request.getPaidConfirmedAt() != null);
     }
 
+    @Transactional
     public GuestReceipt status(Long sessionId,ReceiptInput input) {
         String receipt=input==null?null:input.receipt();
         if(receipt==null||!receipt.matches("[A-Za-z0-9_-]{43}"))
@@ -597,6 +598,12 @@ public class SessionGuestRequestService {
                 .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Pedido não encontrado"));
         if(guest.getStatus()==SessionGuestRequest.State.CANCELLED)
             return new GuestReceipt(receipt,"CANCELLED",guest.getDisplayName(),null);
+        if(guest.getStatus()==SessionGuestRequest.State.PENDING){
+            // Leaving the waiting list frees no seat: nothing else changes.
+            guest.setStatus(SessionGuestRequest.State.CANCELLED);
+            requests.save(guest);
+            return new GuestReceipt(receipt,"CANCELLED",guest.getDisplayName(),null);
+        }
         if(guest.getStatus()!=SessionGuestRequest.State.APPROVED)
             throw conflict("A presença já não pode ser anulada pelo convite");
         if(session.getStatus()==SessionStatus.CANCELLED||session.getStatus()==SessionStatus.COMPLETED
