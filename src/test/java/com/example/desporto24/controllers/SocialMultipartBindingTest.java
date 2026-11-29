@@ -25,7 +25,7 @@ class SocialMultipartBindingTest {
     @Test
     void storyMultipartBindsGeometryAsOrdinaryFormFields() throws Exception {
         SocialStoryService stories = mock(SocialStoryService.class);
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new SocialStoryController(stories)).build();
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new SocialStoryController(stories, mock(com.example.desporto24.service.StoryInteractionService.class))).build();
 
         mvc.perform(multipart("/api/stories")
                 .file(new MockMultipartFile("image", "story.jpg", "image/jpeg", new byte[]{1}))
