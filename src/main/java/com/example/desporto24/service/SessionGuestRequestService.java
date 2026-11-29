@@ -306,6 +306,28 @@ public class SessionGuestRequestService {
     }
 
     @Transactional
+    /** How a confirmed guest (no account) pays: shown on their invitation page, proven by the private receipt. */
+    public record GuestPayment(java.math.BigDecimal priceAmount, String method, String mbwayPhone, boolean paid) {}
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.repository.session.SessionPaymentSetupRepository paymentSetups;
+
+    @Transactional(readOnly = true)
+    public GuestPayment payment(Long sessionId, ReceiptInput input) {
+        String receipt = input == null ? null : input.receipt();
+        if (receipt == null || !receipt.matches("[A-Za-z0-9_-]{43}")) throw invalid("Comprovativo inválido");
+        SessionGuestRequest request = requests.findBySessionIdAndReceiptHash(sessionId, hash(receipt))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido não encontrado"));
+        if (request.getStatus() != SessionGuestRequest.State.APPROVED)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Só quem tem presença confirmada vê o pagamento");
+        Session session = sessions.findById(sessionId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sessão não encontrada"));
+        var setup = paymentSetups == null ? null : paymentSetups.findById(sessionId).orElse(null);
+        String method = setup == null ? null : setup.getMethod();
+        String phone = setup == null || !"MBWAY".equals(method) ? null : setup.getMbwayPhone();
+        return new GuestPayment(session.getPriceAmount(), method, phone, request.getPaidConfirmedAt() != null);
+    }
+
     public GuestReceipt status(Long sessionId,ReceiptInput input) {
         String receipt=input==null?null:input.receipt();
         if(receipt==null||!receipt.matches("[A-Za-z0-9_-]{43}"))

@@ -64,6 +64,7 @@ public class SecurityConfiguration {
                                 "/api/sessions/*/guest-confirmed-players",
                                 "/api/sessions/*/guest-requests",
                                 "/api/sessions/*/guest-requests/status",
+                                "/api/sessions/*/guest-requests/payment",
                                 "/api/sessions/*/guest-requests/cancel-self",
                                 "/api/sessions/*/guest-requests/change-player",
                                 "/api/sessions/*/messages/guest-chat/read",
