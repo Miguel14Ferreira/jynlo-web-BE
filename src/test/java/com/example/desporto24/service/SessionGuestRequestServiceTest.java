@@ -269,7 +269,7 @@ class SessionGuestRequestServiceTest {
                 new SessionGuestRequestService.GuestRequestInput(token,15L,null,"")));
         verify(requests,never()).saveAndFlush(any());
     }
-    @Test void lastAvailableSeatIsConfirmedAndNoFurtherGuestCanOverbook() {
+    @Test void lastAvailableSeatIsConfirmedAndTheNextGuestGoesToTheWaitingList() {
         when(participants.countBySessionIdAndState(7L,ParticipantState.ACTIVE)).thenReturn(9L);
         String secret=token();
         var first=service.request(7L,new SessionGuestRequestService.GuestRequestInput(
@@ -277,9 +277,13 @@ class SessionGuestRequestServiceTest {
         assertEquals("APPROVED",first.status());
         assertEquals(1,session.getExternalConfirmedParticipants());
         assertEquals(SessionStatus.FULL,session.getStatus());
-        assertThrows(ResponseStatusException.class,()->service.request(7L,
-                new SessionGuestRequestService.GuestRequestInput(secret,null,"Outro Convidado","")));
-        verify(requests,times(1)).saveAndFlush(any(SessionGuestRequest.class));
+        var second=service.request(7L,
+                new SessionGuestRequestService.GuestRequestInput(secret,null,"Outro Convidado",""));
+        // Never overbooks: the next guest waits (PENDING) and takes the first freed place.
+        assertEquals("PENDING",second.status());
+        assertEquals(1,session.getExternalConfirmedParticipants());
+        assertEquals(SessionStatus.FULL,session.getStatus());
+        verify(requests,times(2)).saveAndFlush(any(SessionGuestRequest.class));
     }
 
     @Test void linkedHistoricalNamesAreAbsentFromRosterAndCannotClaimGuestSeats() {
