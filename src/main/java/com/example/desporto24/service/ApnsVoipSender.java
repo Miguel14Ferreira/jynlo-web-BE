@@ -29,10 +29,10 @@ import java.util.Map;
 public class ApnsVoipSender {
     public enum Result { SENT, BAD_TOKEN, FAILED, DISABLED }
 
-    @Value("${APNS_KEY_ID:}") private String keyId;
-    @Value("${APNS_TEAM_ID:}") private String teamId;
-    @Value("${APNS_AUTH_KEY:}") private String authKey;
-    @Value("${APNS_BUNDLE_ID:com.jynlo.app}") private String bundleId;
+    @Value("${APNS_KEY_ID:}") private String keyId = "";
+    @Value("${APNS_TEAM_ID:}") private String teamId = "";
+    @Value("${APNS_AUTH_KEY:}") private String authKey = "";
+    @Value("${APNS_BUNDLE_ID:com.jynlo.app}") private String bundleId = "com.jynlo.app";
     @Value("${APNS_SANDBOX:false}") private boolean sandbox;
 
     private final ObjectMapper json = new ObjectMapper();
