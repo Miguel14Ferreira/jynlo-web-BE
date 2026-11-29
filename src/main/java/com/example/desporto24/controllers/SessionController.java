@@ -39,6 +39,8 @@ import java.util.List;
 public class SessionController {
 
     private final SessionService sessionService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.service.SessionNotPlayedService notPlayed;
     private final SessionTeamSuggestionService sessionTeamSuggestionService;
     private final SessionOrganizerExclusionService exclusionService;
 
@@ -265,6 +267,14 @@ public class SessionController {
     @PostMapping("/{id}/cancel")
     public ResponseEntity<Void> cancel(@PathVariable Long id, Authentication authentication) {
         sessionService.cancel(id, authentication.getName());
+        return ResponseEntity.noContent().build();
+    }
+
+    /** "O jogo não se realizou": takes a past game without a recorded result out of the lists. */
+    @PostMapping("/{id}/not-played")
+    public ResponseEntity<Void> notPlayed(@PathVariable Long id, Authentication authentication) {
+        if (notPlayed == null) return ResponseEntity.status(503).build();
+        notPlayed.markNotPlayed(id, authentication.getName());
         return ResponseEntity.noContent().build();
     }
 
