@@ -29,6 +29,9 @@ public class WaitlistPromotionService {
     private final CommunityMemberRepository memberRepository;
     private final SessionNotificationService sessionNotificationService;
     private final PilotEventService pilotEventService;
+    /** Guests on the invitation waiting list (status PENDING) come after registered players. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.repository.session.SessionGuestRequestRepository guestRequests;
 
     @Transactional
     public Optional<SessionParticipant> promoteNext(Session session, Instant now) {
@@ -84,8 +87,26 @@ public class WaitlistPromotionService {
                     return saved;
                 });
 
+        if (promoted.isEmpty()) promoteNextGuest(session, now);
         recomputeStatus(session, now);
         return promoted;
+    }
+
+    /** The oldest guest on the waiting list takes a freed place (no account needed). */
+    private void promoteNextGuest(Session session, Instant now) {
+        if (guestRequests == null) return;
+        long active = participantRepository.countBySessionIdAndState(session.getId(), ParticipantState.ACTIVE);
+        if (SessionCapacity.remainingPlaces(session, active) <= 0) return;
+        guestRequests.findBySessionIdAndStatusOrderByCreatedAtAsc(session.getId(),
+                        com.example.desporto24.model.session.SessionGuestRequest.State.PENDING)
+                .stream().findFirst().ifPresent(guest -> {
+                    guest.setStatus(com.example.desporto24.model.session.SessionGuestRequest.State.APPROVED);
+                    guest.setReviewedAt(now);
+                    guestRequests.save(guest);
+                    int external = session.getExternalConfirmedParticipants() == null ? 0
+                            : session.getExternalConfirmedParticipants();
+                    session.setExternalConfirmedParticipants(external + 1);
+                });
     }
 
     private void recomputeStatus(Session session, Instant now) {

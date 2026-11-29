@@ -235,8 +235,9 @@ public class SessionGuestRequestService {
         // immediately. Lock the session row so simultaneous requests cannot
         // overbook a full game.
         long active=participants.countBySessionIdAndState(sessionId,ParticipantState.ACTIVE);
-        if(SessionCapacity.remainingPlaces(session,active)<=0)
-            throw conflict("Este jogo já não tem vagas disponíveis");
+        // A full game puts the guest on the waiting list (PENDING) instead of refusing:
+        // the first freed place goes to them, after registered players already waiting.
+        boolean waitlisted=SessionCapacity.remainingPlaces(session,active)<=0;
         boolean picked=input.playerId()!=null;
         boolean typed=input.newName()!=null&&!input.newName().isBlank();
         if(picked==typed)throw invalid("Escolhe um jogador ou indica um nome novo");
@@ -290,8 +291,14 @@ public class SessionGuestRequestService {
         request.setReceiptHash(hash(receipt));
         request.setNote(note);
         Instant now=Instant.now();
-        request.setStatus(SessionGuestRequest.State.APPROVED);
         request.setCreatedAt(now);
+        if(waitlisted){
+            request.setStatus(SessionGuestRequest.State.PENDING);
+            request.setReviewedAt(null);
+            requests.saveAndFlush(request);
+            return new GuestReceipt(receipt,request.getStatus().name(),name,null);
+        }
+        request.setStatus(SessionGuestRequest.State.APPROVED);
         request.setReviewedAt(now);
         requests.saveAndFlush(request);
         int external=session.getExternalConfirmedParticipants()==null?0:
@@ -659,7 +666,10 @@ public class SessionGuestRequestService {
                 session.getAddress()!=null && !session.getAddress().isBlank()
                   ?session.getAddress()
                   :session.getVenue()==null?null:session.getVenue().getAddress(),
-                invitationLatitude(session),invitationLongitude(session));
+                invitationLatitude(session),invitationLongitude(session),
+                Boolean.TRUE.equals(session.getPrivateGame()),
+                historicalCommunity(session)==null?null:historicalCommunity(session).getName(),
+                session.getSeasonCompetition()==null?null:session.getSeasonCompetition().getName());
     }
 
     /**

@@ -23,8 +23,19 @@ public record SessionPublicPreviewResponse(
         String venueName,
         String address,
         Double latitude,
-        Double longitude
+        Double longitude,
+        /** Invitation preview only: a private community game, its community and season (it counts for the ranking). */
+        Boolean privateGame,
+        String communityName,
+        String seasonName
 ) {
+    public SessionPublicPreviewResponse(Long id, String sport, String city, Instant gameDate,
+                                        Integer maxParticipants, Integer participantCount,
+                                        BigDecimal priceAmount, SessionStatus status, String gamePhoto,
+                                        String venueName, String address, Double latitude, Double longitude) {
+        this(id,sport,city,gameDate,maxParticipants,participantCount,priceAmount,
+                status,gamePhoto,venueName,address,latitude,longitude,null,null,null);
+    }
     // Existing test and application constructors remain source-compatible.
     public SessionPublicPreviewResponse(Long id, String sport, String city, Instant gameDate,
                                         Integer maxParticipants, Integer participantCount,
