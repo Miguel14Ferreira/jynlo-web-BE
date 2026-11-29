@@ -30,6 +30,25 @@ import com.example.desporto24.domain.CommunityImportHttpResponse;
 @RequiredArgsConstructor
 @RequestMapping("/api/communities")
 public class CommunityController {
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.service.ai.RankingImageReader rankingImageReader;
+
+    /** Whether reading a ranking from a screenshot/photo is switched on (needs the AI key). */
+    @GetMapping("/import/image/available")
+    public ResponseEntity<java.util.Map<String, Boolean>> rankingImageAvailable() {
+        return ResponseEntity.ok(java.util.Map.of("available", rankingImageReader != null && rankingImageReader.available()));
+    }
+
+    /** Reads the table in a screenshot, photo or PDF. Nothing is stored; the organiser checks it before importing. */
+    @PostMapping(value = "/{id}/competition/import/image/extract",
+            consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<com.example.desporto24.service.ai.RankingImageReader.ExtractedTable> extractRankingImage(
+            @PathVariable Long id, @RequestPart("file") MultipartFile file, Authentication authentication) {
+        if (rankingImageReader == null) throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "A leitura de imagens ainda não está ativa");
+        return ResponseEntity.ok(rankingImageReader.extract(id, authentication.getName(), file));
+    }
+
 
     private final CommunityManagementService service;
     private final CommunityFollowService communityFollows;
