@@ -152,8 +152,23 @@ public class SessionGuestRequestService {
         RANDOM.nextBytes(bytes);
         String token=Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         session.setGuestLinkHash(hash(token));
+        session.setGuestLinkToken(token);
         sessions.save(session);
         return token;
+    }
+
+    public record CurrentGuestLink(String token,boolean exists) {}
+
+    /** The link already shared (never replaced here). The first time, a link is created. */
+    @Transactional
+    public CurrentGuestLink currentLink(Long sessionId,String username) {
+        Session session=locked(sessionId);
+        requireCreator(session,username);
+        if(session.getGuestLinkToken()!=null && session.getGuestLinkHash()!=null
+                && session.getGuestLinkHash().equals(hash(session.getGuestLinkToken())))
+            return new CurrentGuestLink(session.getGuestLinkToken(),true);
+        if(session.getGuestLinkHash()!=null)return new CurrentGuestLink(null,true);
+        return new CurrentGuestLink(issueLink(sessionId,username),true);
     }
 
     @Transactional(readOnly=true)
@@ -324,7 +339,8 @@ public class SessionGuestRequestService {
         // remain protected against duplicates.
         SessionGuestRequest previous=requests.findBySessionIdAndNormalizedName(sessionId,normalized)
                 .orElse(null);
-        if(previous!=null && previous.getStatus()!=SessionGuestRequest.State.CANCELLED)
+        if(previous!=null && previous.getStatus()!=SessionGuestRequest.State.CANCELLED
+                && previous.getStatus()!=SessionGuestRequest.State.REJECTED)
             throw conflict("Este jogador já tem um pedido nesta sessão");
 
         String note=input.note()==null||input.note().isBlank()?"":clean(input.note(),160);
@@ -709,9 +725,11 @@ public class SessionGuestRequestService {
     }
 
     /** Safe preview visible only with an organizer-issued secret for members-only games. */
-    @Transactional(readOnly=true)
+    @Transactional
     public SessionPublicPreviewResponse preview(Long sessionId,String token) {
         Session session=validLink(sessionId,token);
+        // Links created before the token was kept: remember it the first time it is used.
+        if(session.getGuestLinkToken()==null){session.setGuestLinkToken(token);sessions.save(session);}
         return new SessionPublicPreviewResponse(
                 session.getId(),session.getSport(),session.getCity(),
                 session.getGameDate().toInstant(),session.getMaxParticipants(),

@@ -43,6 +43,13 @@ public class SessionGuestRequestController {
     public Map<String,String> createLink(@PathVariable Long sessionId,Authentication auth){
         return Map.of("token",guests.issueLink(sessionId,auth.getName()));
     }
+    /** Organiser only: the invitation link already in use (created the first time). */
+    @GetMapping("/guest-link")
+    public SessionGuestRequestService.CurrentGuestLink currentGuestLink(
+            @PathVariable Long sessionId, Authentication auth) {
+        return guests.currentLink(sessionId,auth==null?null:auth.getName());
+    }
+
     @PostMapping("/guest-preview")
     public com.example.desporto24.model.dto.session.SessionPublicPreviewResponse preview(
             @PathVariable Long sessionId,@RequestBody Map<String,String> body){
