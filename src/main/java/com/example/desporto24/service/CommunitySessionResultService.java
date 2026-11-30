@@ -148,7 +148,13 @@ public class CommunitySessionResultService {
      * optional player statistics while still accepting a W/D/L round.
      * Apply the same administrator and community checks as roster access.
      */
-    public record ResultCapabilities(boolean footballGoalsAssists, boolean footballFinalScore, int version) {}
+    public record ResultCapabilities(boolean footballGoalsAssists, boolean footballFinalScore, int version,
+                                     boolean race) {}
+
+    /** Race sports (corrida, ciclismo, natação…) are recorded as a finishing order, not team A against B. */
+    static boolean isRace(Session session) {
+        return session != null && CommunityRoundEventType.isRaceEvent(session.getSport(), null);
+    }
 
     @Transactional(readOnly = true)
     public ResultCapabilities capabilities(Long communityId, Long sessionId, String actorUsername) {
@@ -157,7 +163,7 @@ public class CommunitySessionResultService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Sessão não encontrada"));
         boolean football = "Futebol".equalsIgnoreCase(session.getSport());
-        return new ResultCapabilities(football, football, 1);
+        return new ResultCapabilities(football, football, 2, isRace(session));
     }
 
     @Transactional(readOnly = true)
@@ -172,7 +178,8 @@ public class CommunitySessionResultService {
     }
 
     /** The result already recorded for a game, to prefill "Editar jornada". Empty when there is none. */
-    public record RecordedPlayer(String username, String name, String team, int goals, int assists) {}
+    public record RecordedPlayer(String username, String name, String team, int goals, int assists,
+                                 Integer position, java.math.BigDecimal elapsedSeconds) {}
     public record Recorded(Long roundId, String outcome, Integer scoreA, Integer scoreB, List<RecordedPlayer> players) {}
 
     @Transactional(readOnly = true)
@@ -196,7 +203,13 @@ public class CommunitySessionResultService {
                         }
                         String username = entry.getProfile() == null ? null : entry.getProfile().getUsername();
                         String name = entry.getCommunityPlayer() == null ? username : entry.getCommunityPlayer().getDisplayName();
-                        players.add(new RecordedPlayer(username, name, team, entry.getGoals(), entry.getAssists()));
+                        players.add(new RecordedPlayer(username, name, team, entry.getGoals(), entry.getAssists(),
+                                entry.getFinishPosition(), entry.getElapsedSeconds()));
+                    }
+                    if (CommunityRoundEventType.isRaceEvent(round.getSport(), round.getEventType())) {
+                        outcome = "RACE";
+                        players.sort(java.util.Comparator.comparing(RecordedPlayer::position,
+                                java.util.Comparator.nullsLast(Integer::compare)));
                     }
                     return new Recorded(round.getId(), outcome, round.getTeamScoreA(), round.getTeamScoreB(), players);
                 });
@@ -277,6 +290,10 @@ public class CommunitySessionResultService {
                         participant);
             }
         }
+        if (isRace(session)) {
+            return recordRace(community, communityId, sessionId, actorUsername, session, input,
+                    eligibleByName, guestsByKey);
+        }
         if (input == null || input.outcome() == null || input.players() == null ||
                 input.players().size() < 2 || input.players().size() > 100) {
             throw new IllegalArgumentException("Seleciona pelo menos dois participantes e indica o resultado");
@@ -355,6 +372,61 @@ public class CommunitySessionResultService {
                                 input.scoreA(), input.scoreB()))
                         : new CreateCommunityRoundRequest(
                         "Sessão #" + sessionId, session.getGameDate().toInstant(),
+                        entries, session.getSport()));
+        CommunityRound round = rounds.findById(response.id())
+                .orElseThrow(() -> new IllegalStateException("Jornada não guardada"));
+        round.setSourceSessionId(sessionId);
+        rounds.saveAndFlush(round);
+        return response;
+    }
+
+    /** Account or table key for a participant; the same rule as team results. */
+    private String entryKeyFor(com.example.desporto24.model.community.Community community, Long communityId,
+                               SessionParticipant registered,
+                               com.example.desporto24.model.session.SessionGuestRequest guest) {
+        return registered == null
+                ? CommunityCompetitionService.TABLE_PLAYER_PREFIX + tablePlayerFor(community, guest).getId()
+                : communityPlayers == null
+                    || memberships.findByCommunityIdAndProfileId(communityId, registered.getProfile().getId()).isPresent()
+                ? registered.getProfile().getUsername()
+                : CommunityCompetitionService.TABLE_PLAYER_PREFIX + tablePlayerForAccount(community, registered.getProfile()).getId();
+    }
+
+    /** Race sports: each finisher gets a unique position (1 = first); points come from the season's place rule. */
+    private CommunityRoundResponse recordRace(com.example.desporto24.model.community.Community community,
+            Long communityId, Long sessionId, String actorUsername, Session session,
+            CommunitySessionResultRequest input, Map<String, SessionParticipant> eligibleByName,
+            Map<String, com.example.desporto24.model.session.SessionGuestRequest> guestsByKey) {
+        if (input == null || input.players() == null || input.players().isEmpty() || input.players().size() > 100) {
+            throw new IllegalArgumentException("Indica a ordem de chegada de quem participou");
+        }
+        if (input.scoreA() != null || input.scoreB() != null) {
+            throw new IllegalArgumentException("Uma prova não tem marcador de equipas");
+        }
+        Set<String> unique = new HashSet<>();
+        Set<Integer> positions = new HashSet<>();
+        var entries = new java.util.ArrayList<CommunityRoundEntryRequest>();
+        for (var player : input.players()) {
+            if (player == null || player.username() == null || player.position() == null || player.position() < 1)
+                throw new IllegalArgumentException("Cada participante precisa da sua posição de chegada");
+            if (player.goals() != null || player.assists() != null)
+                throw new IllegalArgumentException("Uma prova não tem golos nem assistências");
+            if (!positions.add(player.position()))
+                throw new IllegalArgumentException("As posições de chegada têm de ser únicas");
+            String key = player.username().trim().toLowerCase(Locale.ROOT);
+            SessionParticipant registered = eligibleByName.get(key);
+            var guest = guestsByKey.get(key);
+            if ((registered == null && guest == null) || !unique.add(key)) {
+                throw new IllegalArgumentException(
+                        "Só os inscritos ativos e não repetidos podem contar para esta prova");
+            }
+            entries.add(new CommunityRoundEntryRequest(
+                    entryKeyFor(community, communityId, registered, guest), null,
+                    CommunityMatchResult.DRAW, 0, 0, false, false,
+                    player.position(), player.elapsedSeconds(), null, null, null));
+        }
+        var response = competition.createRound(communityId, actorUsername,
+                new CreateCommunityRoundRequest("Sessão #" + sessionId, session.getGameDate().toInstant(),
                         entries, session.getSport()));
         CommunityRound round = rounds.findById(response.id())
                 .orElseThrow(() -> new IllegalStateException("Jornada não guardada"));

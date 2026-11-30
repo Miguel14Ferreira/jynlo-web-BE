@@ -67,10 +67,12 @@ class CommunitySessionResultServiceTest {
         org.mockito.Mockito.lenient().when(memberships.findByCommunityIdAndProfileId(communityId, 90L)).thenReturn(Optional.of(member));
     }
 
-    private void pastSession(SessionStatus status) {
+    private void pastSession(SessionStatus status) { pastSession(status, "Futebol"); }
+
+    private void pastSession(SessionStatus status, String sport) {
         var session = new Session();
         session.setId(sessionId);
-        session.setSport("Futebol");
+        session.setSport(sport);
         session.setStatus(status);
         session.setGameDate(Date.from(Instant.now().minusSeconds(86400)));
         when(sessions.lockForCommunityResult(communityId, sessionId)).thenReturn(Optional.of(session));
@@ -431,5 +433,44 @@ class CommunitySessionResultServiceTest {
         assertEquals("WIN", entries.get(1).result().name());
         assertEquals("player:77", entries.get(3).username(), "a new name becomes a new table player");
         assertEquals("LOSS", entries.get(3).result().name());
+    }
+
+    @Test
+    void raceSportRecordsFinishingOrderWithoutTeams() {
+        eligible(CommunityRole.ADMIN, true);
+        pastSession(SessionStatus.COMPLETED, "Corrida");
+        players();
+        var round = new CommunityRound(); round.setId(26L);
+        when(competition.createRound(eq(communityId), eq("manager"), any(CreateCommunityRoundRequest.class)))
+                .thenReturn(new CommunityRoundResponse(26L, "Sessão #63", Instant.now(), List.of(),
+                        "Corrida", null, null, null));
+        when(rounds.findById(26L)).thenReturn(Optional.of(round));
+        var report = new CommunitySessionResultRequest(null, List.of(
+                CommunitySessionResultRequest.Player.finisher("bea", 1, new java.math.BigDecimal("1830.5")),
+                CommunitySessionResultRequest.Player.finisher("ana", 2, null)));
+        assertEquals(26L, service.record(communityId, sessionId, "manager", report).id());
+        var captured = ArgumentCaptor.forClass(CreateCommunityRoundRequest.class);
+        verify(competition).createRound(eq(communityId), eq("manager"), captured.capture());
+        var entries = captured.getValue().entries();
+        assertEquals(1, entries.get(0).finishPosition());
+        assertEquals(new java.math.BigDecimal("1830.5"), entries.get(0).elapsedSeconds());
+        assertNull(entries.get(0).team());
+        assertEquals(2, entries.get(1).finishPosition());
+        assertEquals(sessionId, round.getSourceSessionId());
+    }
+
+    @Test
+    void raceSportRejectsRepeatedPositionsAndTeamOutcome() {
+        eligible(CommunityRole.ADMIN, true);
+        pastSession(SessionStatus.COMPLETED, "Corrida");
+        players();
+        var repeated = new CommunitySessionResultRequest(null, List.of(
+                CommunitySessionResultRequest.Player.finisher("ana", 1, null),
+                CommunitySessionResultRequest.Player.finisher("bea", 1, null)));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.record(communityId, sessionId, "manager", repeated));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.record(communityId, sessionId, "manager", winnerA()));
+        verifyNoInteractions(competition);
     }
 }
