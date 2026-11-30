@@ -73,6 +73,7 @@ public class CommunityImportService {
     private final CommunityRoundEntryRepository communityRoundEntryRepository;
     private final EntityManager entityManager;
 
+    @Transactional(readOnly = true)
     public CommunityImportContextValidationResponse validateContext(
             Long communityId,
             String username,
@@ -485,6 +486,7 @@ public class CommunityImportService {
         );
     }
 
+    @Transactional(readOnly = true)
     public CommunityImportRoundsPlanResponse finalRoundsPlan(
             Long communityId,
             String username,
