@@ -97,7 +97,49 @@ final class CommunityRoundEventType {
                     "ARTISTIC_TEAM_TECH", "ARTISTIC_TEAM_FREE"))
     );
 
+    /**
+     * A game of an individual sport that is judged, scored or measured (golfe, surf,
+     * atletismo, ginástica, tiro, escalada…) is recorded as a final placing (1.º, 2.º…),
+     * like a race. Points come from the season's points-by-place rule for that sport.
+     */
+    static final String PLACEMENT = "PLACEMENT";
+    private static final Set<String> PLACEMENT_SPORTS = normalizedSet(
+            // judged
+            "Aeromodelismo", "Aikido", "Artes Marciais Chinesas", "Bodyboard", "Breaking",
+            "Dança Desportiva", "Esqui Freestyle", "Ginástica", "Ginástica Artística", "Ginástica Rítmica",
+            "Natação Artística", "Paraquedismo", "Parkour", "Patinagem Artística", "Skate",
+            "Snowboard", "Stand Up Paddle", "Surf", "Trampolim",
+            // scored
+            "Bowling", "Bridge", "Golfe", "Pesca Desportiva", "Tiro", "Tiro com Arco",
+            // measured
+            "Apneia", "Atletismo", "Atividades Subaquáticas", "Calistenia", "Escalada",
+            "Esqui", "Halterofilismo", "Hipismo", "Mergulho", "Patinagem",
+            "Powerlifting", "Voo Livre");
+    /** Training and outdoor activities: nobody wins, so a game has no result to record. */
+    private static final Set<String> ACTIVITY_SPORTS = normalizedSet(
+            "Airsoft", "Caminhada", "Campismo", "Ginásio", "Montanhismo", "Musculação", "Pilates", "Yoga");
+
+    private static Set<String> normalizedSet(String... sports) {
+        Set<String> out = new HashSet<>();
+        for (String sport : sports) out.add(normalizeSport(sport));
+        return Set.copyOf(out);
+    }
+
+    private static String normalizeSport(String sport) {
+        return java.text.Normalizer.normalize(sport == null ? "" : sport.trim(), java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
+    }
+
+    static boolean isPlacementSport(String sport) {
+        return sport != null && PLACEMENT_SPORTS.contains(normalizeSport(sport));
+    }
+
+    static boolean isActivitySport(String sport) {
+        return sport != null && ACTIVITY_SPORTS.contains(normalizeSport(sport));
+    }
+
     static String validate(String sport, String requested) {
+        if (PLACEMENT.equals(requested) && isPlacementSport(sport)) return PLACEMENT;
         // Opt-in official football score. Keep legacy football W/D/L rounds
         // with null eventType valid; adding Futebol to TYPES would break them.
         if ("Futebol".equals(sport) && "FOOTBALL_FINAL".equals(requested))
@@ -394,6 +436,7 @@ final class CommunityRoundEventType {
 
     static boolean isRaceEvent(String sport, String eventType) {
         if (sport == null) return false;
+        if (PLACEMENT.equals(eventType)) return isPlacementSport(sport);
         if ("Atletismo".equals(sport)) return "TRACK".equals(eventType);
         if ("Natação".equals(sport)) return eventType == null || "SWIM_LCM".equals(eventType);
         if ("Canoagem Velocidade".equals(sport))
@@ -421,6 +464,7 @@ final class CommunityRoundEventType {
     /** Only explicit ROAD_RACE rounds may join a road championship.
      * Untyped legacy rounds are left unchanged and not reinterpreted. */
     static boolean isChampionshipRaceEvent(String sport, String eventType) {
+        if (PLACEMENT.equals(eventType)) return isPlacementSport(sport);
         // Separate distances must never share the generic sport-wide points table.
         // Untyped historical race records retain their prior classification behavior.
         if ("Natação".equals(sport) && "SWIM_LCM".equals(eventType))
@@ -447,7 +491,7 @@ final class CommunityRoundEventType {
 
     static boolean supportsRaceChampionship(String sport) {
         return CommunityRaceMetrics.isRaceSport(sport)
-                || "Atletismo".equals(sport) || "Snowboard".equals(sport);
+                || "Atletismo".equals(sport) || "Snowboard".equals(sport) || isPlacementSport(sport);
     }
 
     static boolean isNeutralEvent(String sport, String eventType) {

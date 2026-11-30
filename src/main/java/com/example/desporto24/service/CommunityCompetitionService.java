@@ -2297,6 +2297,26 @@ public class CommunityCompetitionService {
             Long communityId,
             String username,
             CreateCommunityRoundRequest request) {
+        return createRound(communityId, username, request, false);
+    }
+
+    /**
+     * A round recorded from a Jynlo game ("Apontar resultado"). The game has no federation
+     * event type (basquetebol final, natação 50 m…), so an untyped round is accepted for every
+     * sport, with the same meaning as historical untyped rounds: W/D/L, or a finishing order.
+     */
+    public CommunityRoundResponse createRoundFromGame(
+            Long communityId,
+            String username,
+            CreateCommunityRoundRequest request) {
+        return createRound(communityId, username, request, true);
+    }
+
+    private CommunityRoundResponse createRound(
+            Long communityId,
+            String username,
+            CreateCommunityRoundRequest request,
+            boolean fromGame) {
         Profile actor = profile(username);
         requireAdmin(communityId, actor);
         Community community = community(communityId);
@@ -2314,7 +2334,8 @@ public class CommunityCompetitionService {
         String resolvedSport = registeredSpeedTournament
                 ? "Patinagem de Velocidade"
                 : CommunityRoundSport.resolve(community, request.sport());
-        String resolvedEventType = CommunityRoundEventType.validate(resolvedSport, request.eventType());
+        String resolvedEventType = fromGame && (request.eventType() == null || request.eventType().isBlank())
+                ? null : CommunityRoundEventType.validate(resolvedSport, request.eventType());
         // Competition heat results are independent of the optional W/D/L standings.
         // Keep all other rounds disabled when the community rankings module is off.
         if (!community.isRankingsEnabled()

@@ -148,12 +148,26 @@ public class CommunitySessionResultService {
      * optional player statistics while still accepting a W/D/L round.
      * Apply the same administrator and community checks as roster access.
      */
+    /**
+     * format: TEAMS (A/B/empate), RACE (finishing order with optional time), PLACEMENT (final
+     * placing of an individual judged/scored/measured sport) or NONE (activities: nobody wins).
+     * race is true for RACE and PLACEMENT, for clients that only know the ordered entry.
+     */
     public record ResultCapabilities(boolean footballGoalsAssists, boolean footballFinalScore, int version,
-                                     boolean race) {}
+                                     boolean race, String format) {}
 
-    /** Race sports (corrida, ciclismo, natação…) are recorded as a finishing order, not team A against B. */
+    static String format(Session session) {
+        String sport = session == null ? null : session.getSport();
+        if (CommunityRoundEventType.isRaceEvent(sport, null)) return "RACE";
+        if (CommunityRoundEventType.isPlacementSport(sport)) return "PLACEMENT";
+        if (CommunityRoundEventType.isActivitySport(sport)) return "NONE";
+        return "TEAMS";
+    }
+
+    /** Race and individual sports are recorded as an order of places, not team A against B. */
     static boolean isRace(Session session) {
-        return session != null && CommunityRoundEventType.isRaceEvent(session.getSport(), null);
+        String format = format(session);
+        return "RACE".equals(format) || "PLACEMENT".equals(format);
     }
 
     @Transactional(readOnly = true)
@@ -163,7 +177,7 @@ public class CommunitySessionResultService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Sessão não encontrada"));
         boolean football = "Futebol".equalsIgnoreCase(session.getSport());
-        return new ResultCapabilities(football, football, 1, isRace(session));
+        return new ResultCapabilities(football, football, 1, isRace(session), format(session));
     }
 
     @Transactional(readOnly = true)
@@ -290,6 +304,9 @@ public class CommunitySessionResultService {
                         participant);
             }
         }
+        if ("NONE".equals(format(session))) {
+            throw new IllegalArgumentException("Esta atividade não tem vencedores, por isso não há resultado a registar");
+        }
         if (isRace(session)) {
             return recordRace(community, communityId, sessionId, actorUsername, session, input,
                     eligibleByName, guestsByKey);
@@ -363,7 +380,7 @@ public class CommunitySessionResultService {
         if (teamA == 0 || teamB == 0)
             throw new IllegalArgumentException("Seleciona jogadores para as duas equipas");
 
-        var response = competition.createRound(communityId, actorUsername,
+        var response = competition.createRoundFromGame(communityId, actorUsername,
                 hasScoreA ? new CreateCommunityRoundRequest(
                         "Sessão #" + sessionId, session.getGameDate().toInstant(),
                         entries, session.getSport(), null, null, "FOOTBALL_FINAL", null,
@@ -425,9 +442,14 @@ public class CommunitySessionResultService {
                     CommunityMatchResult.DRAW, 0, 0, false, false,
                     player.position(), player.elapsedSeconds(), null, null, null));
         }
-        var response = competition.createRound(communityId, actorUsername,
+        boolean placement = "PLACEMENT".equals(format(session));
+        if (placement && input.players().stream().anyMatch(p -> p != null && p.elapsedSeconds() != null)) {
+            throw new IllegalArgumentException("Nesta modalidade regista-se só a classificação final, sem tempos");
+        }
+        var response = competition.createRoundFromGame(communityId, actorUsername,
                 new CreateCommunityRoundRequest("Sessão #" + sessionId, session.getGameDate().toInstant(),
-                        entries, session.getSport()));
+                        entries, session.getSport(), null, null,
+                        placement ? CommunityRoundEventType.PLACEMENT : null, null, null, null, null));
         CommunityRound round = rounds.findById(response.id())
                 .orElseThrow(() -> new IllegalStateException("Jornada não guardada"));
         round.setSourceSessionId(sessionId);
