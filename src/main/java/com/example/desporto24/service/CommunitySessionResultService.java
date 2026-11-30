@@ -163,7 +163,7 @@ public class CommunitySessionResultService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Sessão não encontrada"));
         boolean football = "Futebol".equalsIgnoreCase(session.getSport());
-        return new ResultCapabilities(football, football, 2, isRace(session));
+        return new ResultCapabilities(football, football, 1, isRace(session));
     }
 
     @Transactional(readOnly = true)
