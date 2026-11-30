@@ -965,7 +965,7 @@ public class CommunityImportService {
             switch (result.trim().toUpperCase(Locale.ROOT)) {
                 case "W", "WIN", "V", "VITORIA", "VITÓRIA" -> wins++;
                 case "DRAW", "E", "EMPATE" -> draws++;
-                case "L", "LOSS", "DERROTA" -> losses++;
+                case "L", "D", "LOSS", "DERROTA" -> losses++;
                 default -> unresolvedResults++;
             }
         }

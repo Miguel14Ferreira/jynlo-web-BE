@@ -238,6 +238,26 @@ class CommunityImportNormalizedDateTest {
     }
 
     @Test
+    void readsPortugueseVEDLettersAsWinDrawLoss() {
+        authorize();
+        var file = new MockMultipartFile("file", "print.csv", "text/csv",
+                ("Data,Jogador,Resultado\n"
+                + "2026-10-01,Ana,V\n"
+                + "2026-10-01,Bruno,D\n"
+                + "2026-10-01,Carla,E\n").getBytes(StandardCharsets.UTF_8));
+        var mapping = new CommunityImportMappingRequest("Dados", List.of(
+                new CommunityImportMappingRequest.ColumnMapping(0, "DATE"),
+                new CommunityImportMappingRequest.ColumnMapping(1, "PLAYER"),
+                new CommunityImportMappingRequest.ColumnMapping(2, "RESULT")));
+        var plan = service.finalRoundsPlan(10L, "organizer", file, mapping,
+                new CommunityImportContextRequest(30L, 2026));
+        assertEquals(1, plan.rounds().getFirst().wins());
+        assertEquals(1, plan.rounds().getFirst().draws());
+        assertEquals(1, plan.rounds().getFirst().losses());
+        assertEquals(0, plan.rounds().getFirst().unresolvedResults());
+    }
+
+    @Test
     void mergesYearlessDatesWithDatedRowsWhenDefaultYearIsChosen() {
         authorize();
         var file = new MockMultipartFile("file", "jornadas.csv", "text/csv",
