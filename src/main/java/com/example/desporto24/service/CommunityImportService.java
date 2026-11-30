@@ -830,7 +830,7 @@ public class CommunityImportService {
             return switch (result.trim().toUpperCase(Locale.ROOT)) {
                 case "W", "WIN", "V", "VITORIA", "VITÓRIA" -> CommunityMatchResult.WIN;
                 case "DRAW", "E", "EMPATE" -> CommunityMatchResult.DRAW;
-                case "L", "LOSS", "DERROTA" -> CommunityMatchResult.LOSS;
+                case "L", "D", "LOSS", "DERROTA" -> CommunityMatchResult.LOSS;
                 default -> throw new IllegalArgumentException("Resultado histórico não reconhecido: " + result);
             };
         }
@@ -1039,7 +1039,7 @@ public class CommunityImportService {
             String textual = switch (result.trim().toUpperCase(Locale.ROOT)) {
                 case "W", "WIN", "V", "VITORIA", "VITÓRIA" -> "WIN";
                 case "DRAW", "E", "EMPATE" -> "DRAW";
-                case "L", "LOSS", "DERROTA" -> "LOSS";
+                case "L", "D", "LOSS", "DERROTA" -> "LOSS";
                 default -> null;
             };
             if (!flaggedResult.equals(textual)) return false;
