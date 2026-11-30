@@ -63,6 +63,10 @@ public class SessionReminderService {
     @Autowired(required = false)
     private NotificationPreferencesService preferences;
 
+    /** Players without an account who joined through the game's link count as confirmed too. */
+    @Autowired(required = false)
+    private com.example.desporto24.repository.session.SessionGuestRequestRepository guestRequests;
+
     public SessionReminderService(SessionRepository sessions,
                                   SessionParticipantRepository participants,
                                   SessionNotificationService notifications,
@@ -136,7 +140,9 @@ public class SessionReminderService {
         Profile organiser = session.getProfile();
         String organiserKey = organiser == null || organiser.getUsername() == null ? null
                 : organiser.getUsername().toLowerCase(Locale.ROOT);
-        int confirmed = going.size();
+        long guests = guestRequests == null ? 0 : guestRequests.countBySessionIdAndStatus(session.getId(),
+                com.example.desporto24.model.session.SessionGuestRequest.State.APPROVED);
+        int confirmed = going.size() + (int) guests;
         Integer max = session.getMaxParticipants();
         String what = label(session.getSport(), "Jogo") + (label(session.getCity(), "").isBlank() ? "" : " em " + label(session.getCity(), ""));
         String when = whenLabel(session.getGameDate().toInstant(), now);
@@ -151,9 +157,9 @@ public class SessionReminderService {
         if (organiser != null && organiserKey != null) {
             String missing = max == null || max <= 0 ? "" : max - confirmed > 0
                     ? " Faltam " + (max - confirmed) + (max - confirmed == 1 ? " jogador." : " jogadores.")
-                    : " A sessão está completa.";
+                    : " O jogo está completo.";
             result.add(new Reminder(organiser, when + ": " + what + " (organizas tu)",
-                    "A tua sessão é " + when.toLowerCase(Locale.ROOT) + ". " + count + "." + missing, true));
+                    "O teu jogo é " + when.toLowerCase(Locale.ROOT) + ". " + count + "." + missing, true));
         }
         return result;
     }
@@ -179,9 +185,9 @@ public class SessionReminderService {
                     HtmlUtils.htmlEscape(reminder.message()),
                     "Game reminder",
                     reminder.organiser()
-                            ? "Your session is coming up. Open it to see who is going."
-                            : "Your game is coming up. Open the session to see the details.",
-                    "Ver sessão / View session",
+                            ? "Your game is coming up. Open it to see who is going."
+                            : "Your game is coming up. Open it to see the details.",
+                    "Ver jogo / View game",
                     link,
                     "Podes desligar estes emails em Notificações › Gerir notificações.",
                     "You can turn these emails off in Notifications › Manage notifications.");

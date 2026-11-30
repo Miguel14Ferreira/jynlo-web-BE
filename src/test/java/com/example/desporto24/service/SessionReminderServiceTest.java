@@ -123,4 +123,18 @@ class SessionReminderServiceTest {
         assertEquals("Hoje às 21:00", SessionReminderService.whenLabel(Instant.parse("2026-11-21T21:00:00Z"), now));
         assertEquals("Amanhã às 09:30", SessionReminderService.whenLabel(Instant.parse("2026-11-22T09:30:00Z"), now));
     }
+
+    @Test
+    void guestsWhoJoinedThroughTheLinkCountAsConfirmed() {
+        participants("ana");
+        var guests = mock(com.example.desporto24.repository.session.SessionGuestRequestRepository.class);
+        when(guests.countBySessionIdAndStatus(7L,
+                com.example.desporto24.model.session.SessionGuestRequest.State.APPROVED)).thenReturn(9L);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "guestRequests", guests);
+        var reminders = service.build(session(SessionStatus.FULL, Duration.ofHours(5)), now);
+        var organiser = reminders.get(reminders.size() - 1);
+        assertTrue(organiser.message().contains("10/10 confirmados"), organiser.message());
+        assertTrue(organiser.message().contains("O jogo está completo."), organiser.message());
+        assertTrue(organiser.message().startsWith("O teu jogo é"), organiser.message());
+    }
 }
