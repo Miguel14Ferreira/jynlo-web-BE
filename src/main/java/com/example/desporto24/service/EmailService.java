@@ -56,6 +56,38 @@ public class EmailService implements EmailSender {
     }
 
     /**
+     * Personal outreach to venues, sent through Resend so the message is signed for jynlosports.com (DKIM)
+     * and passes DMARC; replies go to the reply-to address. Optional inline image referenced as cid:jynlo-reservas.
+     */
+    public String sendOutreach(String fromName, String fromAddress, String replyTo, String to, String subject,
+                               String html, String inlineImageBase64) {
+        String apiKey = RuntimeSecrets.require("RESEND_API_KEY");
+        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("from", fromName + " <" + fromAddress + ">");
+        payload.put("to", new String[]{to});
+        payload.put("reply_to", replyTo);
+        payload.put("subject", subject);
+        payload.put("html", html);
+        payload.put("headers", Map.of("List-Unsubscribe", "<mailto:" + replyTo + "?subject=REMOVER>"));
+        if (inlineImageBase64 != null && !inlineImageBase64.isBlank()) {
+            payload.put("attachments", java.util.List.of(Map.of(
+                    "filename", "jynlo-reservas.jpg", "content", inlineImageBase64, "content_id", "jynlo-reservas")));
+        }
+        ResendSendResponse response = restClient.post()
+                .uri(RESEND_EMAILS_URL)
+                .header("Authorization", "Bearer " + apiKey)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(payload)
+                .retrieve()
+                .body(ResendSendResponse.class);
+        if (response == null || response.id() == null || response.id().isBlank()) {
+            throw new IllegalStateException("Resend did not return an email id");
+        }
+        log.info("Outreach email accepted by Resend: id={}", response.id());
+        return response.id();
+    }
+
+    /**
      * Last-mile safeguard for legacy transactional templates. Do not rewrite
      * links or identifiers such as d24sports.com; only the retired display
      * name is normalized when composing the outgoing email.
