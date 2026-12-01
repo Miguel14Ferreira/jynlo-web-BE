@@ -71,7 +71,8 @@ class AdminGrowthTrendsServiceTest {
         assertEquals("/trends", endpoint.getAnnotation(GetMapping.class).value()[0]);
         var fields = java.util.Arrays.stream(AdminGrowthTrendsService.WeeklyGrowth.class
                 .getRecordComponents()).map(java.lang.reflect.RecordComponent::getName).toList();
-        assertEquals(java.util.List.of("weekStart", "users", "sessions", "communities"), fields);
+        assertEquals(java.util.List.of("weekStart", "users", "sessions", "communities",
+                "gamesPlayed", "playersInGames", "linkConfirmations", "bookingRequests"), fields); // counts only
     }
 
     @Test
