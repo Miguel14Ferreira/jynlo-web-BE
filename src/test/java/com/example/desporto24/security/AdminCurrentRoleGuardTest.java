@@ -55,4 +55,21 @@ class AdminCurrentRoleGuardTest {
         p.setNotLocked(true);
         return p;
     }
+
+    @Test
+    void whenRequiredAdminAccessNeedsTwoStepVerification() {
+        var auth = new UsernamePasswordAuthenticationToken("ana", "jwt", java.util.List.of());
+        Profile actor = eligible("ROLE_SUPER_ADMIN");
+        when(repository.findUserByUsernameIgnoreCase("ana")).thenReturn(Optional.of(actor));
+        org.springframework.test.util.ReflectionTestUtils.setField(guard, "requireMfa", true);
+        actor.setMFA(false);
+        assertFalse(guard.admin(auth), "no two-step verification: no admin area");
+        assertFalse(guard.superAdmin(auth));
+        actor.setMFA(true);
+        actor.setMfaSecret("");
+        assertFalse(guard.admin(auth), "MFA flag without a secret does not count");
+        actor.setMfaSecret("JBSWY3DPEHPK3PXP");
+        assertTrue(guard.admin(auth));
+        assertTrue(guard.superAdmin(auth));
+    }
 }
