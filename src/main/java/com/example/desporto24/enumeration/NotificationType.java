@@ -48,5 +48,11 @@ public enum NotificationType {
     /** Venue claims and Jynlo court booking requests: new request, confirmed, declined, cancelled. */
     VENUE_BOOKING,
     /** Someone the recipient follows started a live. */
-    LIVE_STARTED
+    LIVE_STARTED,
+    /** Someone accepted the recipient's friend request. */
+    SOCIAL_FRIEND_ACCEPTED,
+    /** Someone accepted the recipient's message request (the chat is now open). */
+    SOCIAL_MESSAGE_REQUEST_ACCEPTED,
+    /** A private profile accepted the recipient's request to follow. */
+    SOCIAL_FOLLOW_REQUEST_ACCEPTED
 }

@@ -269,6 +269,26 @@ public class ChatRealtimeGateway extends TextWebSocketHandler {
      * members receive a conversation-scoped invalidation signal.
      */
     /** Private community feed update: no post data, delivered to current members only. */
+    /** A small "something changed, reload" signal (no data) to these accounts' open sockets. */
+    public void publishUserEvent(Set<String> recipients, String type) {
+        if (recipients == null || recipients.isEmpty() || type == null || !type.matches("[A-Z_]{3,40}")) return;
+        try {
+            String payload = objectMapper.createObjectNode().put("type", type).toString();
+            for (String username : recipients) {
+                if (username == null) continue;
+                Set<WebSocketSession> sockets = sessionsByUsername.get(username);
+                if (sockets == null) continue;
+                for (WebSocketSession socket : sockets) {
+                    if (!socket.isOpen() || !isCurrentAuthenticatedSession(socket)) continue;
+                    try { send(socket, payload); }
+                    catch (IOException | RuntimeException ignored) { }
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // A realtime hint must never fail the change that caused it.
+        }
+    }
+
     public void publishCommunityFeedInvalidated(Set<String> recipients, Long communityId) {
         if (recipients == null || recipients.isEmpty() || communityId == null || communityId <= 0) return;
         try {

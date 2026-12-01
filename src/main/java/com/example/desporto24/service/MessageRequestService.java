@@ -38,6 +38,8 @@ public class MessageRequestService {
     private final UserBlockService blocks;
     private final com.example.desporto24.repository.FriendRepository friends;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SocialNotifier social;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
     private SessionContactAccessService sessionContacts;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.desporto24.repository.NotificationsRepository notifications;
@@ -160,6 +162,7 @@ public class MessageRequestService {
                 values (?, ?, ?, 'PENDING', ?)
                 """, me.getId(), other.getId(), body, Timestamp.from(Instant.now()));
         notifyRecipient(other.getUsername(), me.getUsername(), body);
+        if (social != null) social.inboxChanged(other.getUsername(), me.getUsername());
     }
 
     /** In-app notice and phone push ("Pedido de mensagem"), like Instagram. No email. */
@@ -257,6 +260,12 @@ public class MessageRequestService {
         var row = rows.get(0);
         jdbc.update("update message_request set status = ?, decided_at = ? where id = ?",
                 accept ? "ACCEPTED" : "DECLINED", Timestamp.from(Instant.now()), requestId);
+        String senderName = (String) row.get("username");
+        if (social != null) {
+            social.inboxChanged(senderName, me.getUsername());
+            if (accept) social.notify(senderName, me.getUsername(), com.example.desporto24.enumeration.NotificationType.SOCIAL_MESSAGE_REQUEST_ACCEPTED,
+                    "Pedido de mensagem aceite", "@" + me.getUsername() + " aceitou o teu pedido de mensagem. Já podem conversar.");
+        }
         if (!accept) return null;
         Timestamp created = (Timestamp) row.get("created_at");
         Chat first = new Chat((String) row.get("username"), me.getUsername(), (String) row.get("first_text"),

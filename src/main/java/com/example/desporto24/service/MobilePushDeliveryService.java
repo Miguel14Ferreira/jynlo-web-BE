@@ -314,6 +314,9 @@ public class MobilePushDeliveryService {
             case "CALL_MISSED" -> new String[]{"Missed call", "You missed a call on Jynlo."};
             case "VENUE_BOOKING" -> new String[]{"Court booking", "There is news about a court booking. Open Jynlo to see it."};
             case "SOCIAL_NEW_FOLLOWER" -> new String[]{"New follower", "Someone started following you."};
+            case "SOCIAL_FRIEND_ACCEPTED" -> new String[]{"New friend", "Your friend request was accepted."};
+            case "SOCIAL_MESSAGE_REQUEST_ACCEPTED" -> new String[]{"Message request accepted", "You can now chat. Open Jynlo to reply."};
+            case "SOCIAL_FOLLOW_REQUEST_ACCEPTED" -> new String[]{"Follow request accepted", "You now follow a private profile."};
             case "SOCIAL_POST_LIKED", "SOCIAL_STORY_LIKED" -> new String[]{"Someone liked your content", "Someone liked one of your posts."};
             case "SOCIAL_POST_COMMENTED" -> new String[]{"New comment", "Someone commented on one of your posts."};
             case "SOCIAL_STORY_REPLIED" -> new String[]{"New reply", "Someone replied to one of your stories."};
@@ -351,6 +354,9 @@ public class MobilePushDeliveryService {
             case "CALL_MISSED" -> new String[]{"Chamada perdida", "Perdeste uma chamada na Jynlo."};
             case "VENUE_BOOKING" -> new String[]{"Reserva de campo", "Há novidades sobre uma reserva de campo. Abre a Jynlo para veres."};
             case "SOCIAL_NEW_FOLLOWER" -> new String[]{"Novo seguidor", "Alguém começou a seguir-te."};
+            case "SOCIAL_FRIEND_ACCEPTED" -> new String[]{"Novo amigo", "Aceitaram o teu pedido de amizade."};
+            case "SOCIAL_MESSAGE_REQUEST_ACCEPTED" -> new String[]{"Pedido de mensagem aceite", "Já podem conversar. Abre a Jynlo para responder."};
+            case "SOCIAL_FOLLOW_REQUEST_ACCEPTED" -> new String[]{"Pedido aceite", "Já segues um perfil privado."};
             case "SOCIAL_POST_LIKED", "SOCIAL_STORY_LIKED" -> new String[]{"Gostaram do teu conteúdo", "Alguém gostou de uma publicação tua."};
             case "SOCIAL_POST_COMMENTED" -> new String[]{"Novo comentário", "Comentaram uma publicação tua."};
             case "SOCIAL_STORY_REPLIED" -> new String[]{"Nova resposta", "Responderam a uma story tua."};

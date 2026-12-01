@@ -56,6 +56,9 @@ public class NotificationServiceImpl implements NotificationService {
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private org.springframework.context.ApplicationEventPublisher pushEvents;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.context.annotation.Lazy
+    private com.example.desporto24.service.SocialNotifier socialNotifier;
 
     @Value("${ui.app.url}")
     private String uiAppUrl;
@@ -146,6 +149,15 @@ public class NotificationServiceImpl implements NotificationService {
         friendRequestService.setConfirmedAt(friendRequest.getToken());
         createFriendRelationship(friendRequest.getPerfil1(), friendRequest.getPerfil2());
         notificationsRepository.delete(notification);
+        friendAccepted(friendRequest.getPerfil1(), friendRequest.getPerfil2());
+    }
+
+    /** The sender (perfil1) hears that perfil2 accepted; both inboxes refresh. */
+    private void friendAccepted(String sender, String accepter) {
+        if (socialNotifier == null) return;
+        socialNotifier.inboxChanged(sender, accepter);
+        socialNotifier.notify(sender, accepter, com.example.desporto24.enumeration.NotificationType.SOCIAL_FRIEND_ACCEPTED,
+                "Novo amigo", "@" + accepter + " aceitou o teu pedido de amizade.");
     }
 
     @Override
@@ -164,6 +176,7 @@ public class NotificationServiceImpl implements NotificationService {
         friendRequestService.setConfirmedAt(token);
 
         createFriendRelationship(friendRequest.getPerfil1(), friendRequest.getPerfil2());
+        friendAccepted(friendRequest.getPerfil1(), friendRequest.getPerfil2());
     }
 
     private FriendRequest getFriendRequestFromNotification(

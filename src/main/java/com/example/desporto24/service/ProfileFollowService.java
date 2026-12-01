@@ -36,6 +36,8 @@ public class ProfileFollowService {
     private final NotificationPreferencesService notificationPreferencesService;
     @Autowired(required=false)
     private ProfileFollowRequestRepository requests;
+    @Autowired(required=false)
+    private SocialNotifier social;
 
     public FollowStatusResponse follow(String actorUsername, String targetUsername) {
         Profile actor = profile(actorUsername);
@@ -63,7 +65,11 @@ public class ProfileFollowService {
                     .following(target)
                     .createdAt(Instant.now())
                     .build());
-            if (notificationPreferencesService.allowsInApp(target.getUsername(), NotificationType.SOCIAL_NEW_FOLLOWER)) {
+            if (social != null) {
+                // Bell, phone push and realtime refresh (preferences checked inside).
+                social.notify(target.getUsername(), actor.getUsername(), NotificationType.SOCIAL_NEW_FOLLOWER,
+                        "Novo seguidor", actor.getUsername() + " começou a seguir-te.");
+            } else if (notificationPreferencesService.allowsInApp(target.getUsername(), NotificationType.SOCIAL_NEW_FOLLOWER)) {
                 Notifications notification = new Notifications();
                 notification.setUsername(target.getUsername());
                 notification.setRelatedUsername(actor.getUsername());
