@@ -64,6 +64,8 @@ public final class SecurityConstant {
             "/api/auth/mfa/confirm",
             "/api/auth/mfa/resend",
             "/api/client-errors",
+            // Browser CSP report-only violations (directive + blocked origin only).
+            "/api/csp-report",
             "/api/payments/online/stripe-webhook",
             "/api/ideas/submit",
             "/api/ideas/submit-with-attachment",
