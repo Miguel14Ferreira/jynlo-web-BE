@@ -164,4 +164,19 @@ class MobilePushDeliveryServiceTest {
         org.junit.jupiter.api.Assertions.assertTrue(longText[1].length() <= 178);
         org.junit.jupiter.api.Assertions.assertNull(MobilePushDeliveryService.previewText("Nova mensagem de a", " "));
     }
+
+    @org.junit.jupiter.api.Test
+    void chatAvatarOnlyUsesPublicPhotos() {
+        String api = "https://api.jynlosports.com", cdn = "https://cdn.jynlo.example";
+        org.junit.jupiter.api.Assertions.assertEquals("https://api.jynlosports.com/media/p/1.jpg",
+                MobilePushDeliveryService.publicPhotoUrl("/media/p/1.jpg", api, cdn));
+        org.junit.jupiter.api.Assertions.assertEquals("https://cdn.jynlo.example/p/2.jpg",
+                MobilePushDeliveryService.publicPhotoUrl("https://cdn.jynlo.example/p/2.jpg", api, cdn));
+        for (String bad : new String[]{null, "", "/api/profile/me/photo", "https://evil.example/x.jpg",
+                "http://cdn.jynlo.example/p.jpg", "/media/../secret", "https://cdn.jynlo.example.evil/p.jpg"}) {
+            org.junit.jupiter.api.Assertions.assertNull(MobilePushDeliveryService.publicPhotoUrl(bad, api, cdn), String.valueOf(bad));
+        }
+        org.junit.jupiter.api.Assertions.assertNull(MobilePushDeliveryService.publicPhotoUrl("https://cdn.jynlo.example/p.jpg", api, ""),
+                "without a configured public media host only /media files are used");
+    }
 }

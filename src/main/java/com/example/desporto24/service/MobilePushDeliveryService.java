@@ -55,6 +55,12 @@ public class MobilePushDeliveryService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.desporto24.repository.NotificationsRepository storedAlerts;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.repository.ProfileRepository profilesForAvatar;
+    @Value("${desporto.public-api-url:https://api.jynlosports.com}")
+    private String publicApiUrl = "https://api.jynlosports.com";
+    @Value("${desporto.media.public-base-url:}")
+    private String publicMediaBase = "";
     @Value("${jynlo.push.enabled:false}")
     private boolean enabled;
     @Value("${jynlo.push.access-token:}")
@@ -118,6 +124,8 @@ public class MobilePushDeliveryService {
         String[] preview = "CHAT_MESSAGE".equals(event.category())
                 && !rules.disabledInAppTypes().contains(NotificationPreferencesService.CHAT_PREVIEW)
                 ? chatPreview(event.notificationId(), account) : null;
+        // Like WhatsApp: the sender's public profile photo next to a chat alert (only with previews on).
+        String avatar = preview != null ? senderAvatar(event.relatedUsername()) : null;
         List<com.example.desporto24.model.MobilePushDevice> recipients =
                 devices.findTop20ByUsernameOrderByUpdatedAtDesc(account);
         for (var device : recipients) {
@@ -126,7 +134,7 @@ public class MobilePushDeliveryService {
                     && ringFor(device.getPushToken(), event.relatedUsername(), device.getLanguage())) continue;
             if ("CALL_INCOMING".equals(event.category()) && device.getVoipToken() != null && voip != null
                     && ringIphone(device, event.relatedUsername())) continue;
-            deliver(device.getDeviceId(),device.getPushToken(), event.notificationId(), event.category(), device.getLanguage(), preview);
+            deliver(device.getDeviceId(),device.getPushToken(), event.notificationId(), event.category(), device.getLanguage(), preview, avatar);
         }
     }
 
@@ -202,7 +210,33 @@ public class MobilePushDeliveryService {
         return new String[]{title, body};
     }
 
+    /** Only public photos: our own /media files or the configured public media host, over https. */
+    String senderAvatar(String username) {
+        if (profilesForAvatar == null || username == null || username.isBlank()) return null;
+        try {
+            var profile = profilesForAvatar.findUserByUsernameIgnoreCase(username.trim()).orElse(null);
+            return publicPhotoUrl(profile == null ? null : profile.getProfilePicUrl(), publicApiUrl, publicMediaBase);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    static String publicPhotoUrl(String raw, String apiUrl, String mediaBase) {
+        if (raw == null) return null;
+        String url = raw.trim();
+        if (url.isEmpty() || url.length() > 600 || url.contains("..") || url.matches(".*\\s.*")) return null;
+        if (url.startsWith("/media/") && apiUrl != null && apiUrl.startsWith("https://"))
+            return apiUrl.replaceAll("/+$", "") + url;
+        String base = mediaBase == null ? "" : mediaBase.trim().replaceAll("/+$", "");
+        if (!base.isEmpty() && base.startsWith("https://") && url.startsWith(base + "/")) return url;
+        return null;
+    }
+
     private void deliver(String deviceId,String token, Long notificationId, String category, String language, String[] preview) {
+        deliver(deviceId, token, notificationId, category, language, preview, null);
+    }
+
+    private void deliver(String deviceId,String token, Long notificationId, String category, String language, String[] preview, String image) {
         String[] text = preview != null ? preview : text(category, language);
         try {
             var payload = new java.util.LinkedHashMap<String, Object>(Map.of(
@@ -219,6 +253,11 @@ public class MobilePushDeliveryService {
                 payload.put("ttl", 60);
             } else if ("CHAT_MESSAGE".equals(category) || "CALL_MISSED".equals(category)) {
                 payload.put("priority", "high");
+            }
+            if (image != null && "CHAT_MESSAGE".equals(category)) {
+                // Android shows it as the large icon; iOS needs the app's notification extension (mutable content).
+                payload.put("richContent", Map.of("image", image));
+                payload.put("mutableContent", true);
             }
             byte[] body = json.writeValueAsBytes(payload);
             HttpRequest request = HttpRequest.newBuilder(EXPO_SEND)
