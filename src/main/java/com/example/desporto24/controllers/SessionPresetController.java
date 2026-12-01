@@ -140,6 +140,16 @@ public class SessionPresetController {
     public PresetResponse create(@RequestBody @Valid SaveRequest request, Authentication authentication) {
         Profile owner = requireActor(authentication);
         validate(request.settings());
+        // Same name as an existing profile: update that one instead of keeping two identical profiles.
+        String name = request.name().trim();
+        SessionPreset existing = presets.findAllByOwner_IdOrderByUpdatedAtDesc(owner.getId()).stream()
+                .filter(p -> p.getName() != null && p.getName().trim().equalsIgnoreCase(name))
+                .findFirst().orElse(null);
+        if (existing != null) {
+            existing.setName(name);
+            existing.setSettingsJson(serialize(request.settings()));
+            return response(presets.saveAndFlush(existing));
+        }
         if (presets.countByOwner_Id(owner.getId()) >= MAX_PRESETS) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Limite de 20 perfis de sessões");
         }
