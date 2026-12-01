@@ -55,13 +55,16 @@ public class AdminGrowthTrendsService {
                 GROUP BY 1
                 """, since, now);
 
+        List<WeeklyActivity> use = activity().weeks();
         List<WeeklyGrowth> weeks = new ArrayList<>(WEEKS);
         for (int i = 0; i < WEEKS; i++) {
             LocalDate monday = firstMonday.plusWeeks(i);
+            WeeklyActivity a = use.get(i);
             weeks.add(new WeeklyGrowth(monday,
                     registered.getOrDefault(monday, 0L),
                     sessions.getOrDefault(monday, 0L),
-                    communities.getOrDefault(monday, 0L)));
+                    communities.getOrDefault(monday, 0L),
+                    a.gamesPlayed(), a.playersInGames(), a.linkConfirmations(), a.bookingRequests()));
         }
         return new GrowthTrends(now, "UTC", "CREATED_PER_WEEK", List.copyOf(weeks));
     }
@@ -131,7 +134,8 @@ public class AdminGrowthTrendsService {
         return results;
     }
 
-    public record WeeklyGrowth(LocalDate weekStart, long users, long sessions, long communities) {}
+    public record WeeklyGrowth(LocalDate weekStart, long users, long sessions, long communities,
+                               long gamesPlayed, long playersInGames, long linkConfirmations, long bookingRequests) {}
 
     public record GrowthTrends(Instant generatedAt, String timezone, String metric,
                                List<WeeklyGrowth> weeks) {}

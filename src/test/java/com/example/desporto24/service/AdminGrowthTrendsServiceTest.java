@@ -57,7 +57,7 @@ class AdminGrowthTrendsServiceTest {
         assertEquals(5, history.weeks().get(7).sessions());
         assertEquals(2, history.weeks().get(7).communities());
         assertNotNull(history.generatedAt());
-        verify(jdbc, times(3)).query(anyString(), any(RowCallbackHandler.class),
+        verify(jdbc, times(8)).query(anyString(), any(RowCallbackHandler.class),
                 any(), any());
     }
 
