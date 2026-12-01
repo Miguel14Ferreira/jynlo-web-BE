@@ -2793,6 +2793,9 @@ public class CommunityCompetitionService {
                 .sorted(
                         Comparator.comparingInt((StandingAccumulator row) -> row.points(winPoints, drawPoints, lossPoints))
                                 .reversed()
+                                // Same points: the better win percentage first (e.g. 5 wins in 8 games beats 5 in 12).
+                                .thenComparing(Comparator.comparingDouble((StandingAccumulator row) ->
+                                        row.games() == 0 ? 0.0 : (double) row.wins() / row.games()).reversed())
                                 .thenComparing(Comparator.comparingInt(StandingAccumulator::wins).reversed())
                                 .thenComparing(Comparator.comparingInt(StandingAccumulator::goals).reversed())
                                 .thenComparing(StandingAccumulator::displayName, String.CASE_INSENSITIVE_ORDER)
