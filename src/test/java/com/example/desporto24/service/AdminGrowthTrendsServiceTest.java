@@ -73,4 +73,33 @@ class AdminGrowthTrendsServiceTest {
                 .getRecordComponents()).map(java.lang.reflect.RecordComponent::getName).toList();
         assertEquals(java.util.List.of("weekStart", "users", "sessions", "communities"), fields);
     }
+
+    @Test
+    void weeklyActivityAddsAccountsAndConfirmedGuestsAndCountsLinksAndBookings() throws Exception {
+        LocalDate monday = LocalDate.now(ZoneOffset.UTC)
+                .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        doAnswer(invocation -> {
+            String sql = invocation.getArgument(0);
+            RowCallbackHandler callback = invocation.getArgument(1);
+            ResultSet rs = mock(ResultSet.class);
+            when(rs.getDate("week_start")).thenReturn(Date.valueOf(monday));
+            when(rs.getLong("total")).thenReturn(
+                    sql.contains("venue_booking_request") ? 4L
+                    : sql.contains("g.status IN") ? 9L
+                    : sql.contains("session_guest_request") ? 11L
+                    : sql.contains("DISTINCT sp.profile_id") ? 1L : 2L);
+            callback.processRow(rs);
+            return null;
+        }).when(jdbc).query(anyString(), any(RowCallbackHandler.class), any(), any());
+
+        var activity = service.activity();
+
+        var week = activity.weeks().get(7);
+        assertEquals(monday, week.weekStart());
+        assertEquals(2, week.gamesPlayed());
+        assertEquals(10, week.playersInGames());
+        assertEquals(11, week.linkConfirmations());
+        assertEquals(4, week.bookingRequests());
+        assertEquals(0, activity.weeks().get(0).gamesPlayed());
+    }
 }

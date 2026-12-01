@@ -30,6 +30,11 @@ public class AdminPlatformOverviewController {
         return service.venueQuality();
     }
 
+    @GetMapping("/activity")
+    public AdminGrowthTrendsService.ActivityTrends activity() {
+        return trendsService.activity();
+    }
+
     @GetMapping("/trends")
     public AdminGrowthTrendsService.GrowthTrends trends() {
         return trendsService.trends();
