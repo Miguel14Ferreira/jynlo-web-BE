@@ -92,10 +92,16 @@ public class SportsTeamCompetitionApplicationService {
 
     @Transactional
     public CompetitionView configure(Long communityId,String type,Long competitionId,boolean open,String username) {
+        return configure(communityId,type,competitionId,open,username,false);
+    }
+    @Transactional
+    public CompetitionView configure(Long communityId,String type,Long competitionId,boolean open,String username,
+                                     boolean makeCommunityPublic) {
         var actor=profiles.findUserByUsername(username)
             .orElseThrow(() -> new AccessDeniedException("Utilizador desconhecido"));
         requireEligibleActor(actor);
         requireOrganizer(communityId,actor.getId());
+        if(open && makeCommunityPublic) makeCommunityPublic(communityId,actor.getId());
         var parsed=parseType(type);
         if(parsed==SportsTeamCompetitionApplication.CompetitionType.TOURNAMENT) {
             CommunityTournament t=tournaments.findByIdForUpdate(competitionId)
@@ -170,6 +176,15 @@ public class SportsTeamCompetitionApplicationService {
             throw new AccessDeniedException("Conta indisponível para gerir competições");
     }
 
+    /** Only the owner may change who can see the community; done here after the owner confirmed it in the app. */
+    private void makeCommunityPublic(Long cid,Long pid) {
+        var membership=members.findByCommunityIdAndProfileId(cid,pid)
+            .orElseThrow(()->new AccessDeniedException("Não pertences à comunidade"));
+        if(membership.getRole()!=CommunityRole.OWNER)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Só o dono da comunidade a pode tornar pública");
+        var community=membership.getCommunity();
+        if(community.getVisibility()!=CommunityVisibility.PUBLIC) community.setVisibility(CommunityVisibility.PUBLIC);
+    }
     private void requireOrganizer(Long cid,Long pid) {
         var membership=members.findByCommunityIdAndProfileId(cid,pid)
             .orElseThrow(()->new AccessDeniedException("Não pertences à comunidade"));

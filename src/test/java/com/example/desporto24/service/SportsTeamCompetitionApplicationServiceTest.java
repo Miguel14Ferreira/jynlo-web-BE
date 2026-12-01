@@ -125,4 +125,29 @@ class SportsTeamCompetitionApplicationServiceTest {
     verify(applications).saveAndFlush(any());
     verifyNoInteractions(championships,teams);
   }
+
+  @Test void ownerConfirmingMakesCommunityPublicAndOpensApplications() {
+    var owner=profile(1L,"boss");
+    var community=Community.builder().id(7L).name("CNG").visibility(CommunityVisibility.PRIVATE).build();
+    var membership=CommunityMember.builder().community(community).profile(owner).role(CommunityRole.OWNER).build();
+    var tournament=CommunityTournament.builder().id(10L).community(community).entryType(TournamentEntryType.TEAM)
+      .status(TournamentStatus.DRAFT).build();
+    when(profiles.findUserByUsername("boss")).thenReturn(Optional.of(owner));
+    when(members.findByCommunityIdAndProfileId(7L,1L)).thenReturn(Optional.of(membership));
+    when(tournaments.findByIdForUpdate(10L)).thenReturn(Optional.of(tournament));
+    var view=service.configure(7L,"TOURNAMENT",10L,true,"boss",true);
+    assertEquals(CommunityVisibility.PUBLIC,community.getVisibility());
+    assertTrue(view.applicationsOpen());
+  }
+
+  @Test void adminCannotMakeCommunityPublicOnlyTheOwnerCan() {
+    var admin=profile(2L,"admin");
+    var community=Community.builder().id(7L).visibility(CommunityVisibility.PRIVATE).build();
+    var membership=CommunityMember.builder().community(community).profile(admin).role(CommunityRole.ADMIN).build();
+    when(profiles.findUserByUsername("admin")).thenReturn(Optional.of(admin));
+    when(members.findByCommunityIdAndProfileId(7L,2L)).thenReturn(Optional.of(membership));
+    assertThrows(org.springframework.web.server.ResponseStatusException.class,
+        ()->service.configure(7L,"TOURNAMENT",10L,true,"admin",true));
+    assertEquals(CommunityVisibility.PRIVATE,community.getVisibility());
+  }
 }

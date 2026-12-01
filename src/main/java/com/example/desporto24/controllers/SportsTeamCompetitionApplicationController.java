@@ -16,7 +16,8 @@ import java.util.List;
 public class SportsTeamCompetitionApplicationController {
     private final SportsTeamCompetitionApplicationService service;
     public record ApplyRequest(@NotNull Long teamId) {}
-    public record OpenRequest(@NotNull Boolean open) {}
+    /** makeCommunityPublic: the owner confirmed in the app that opening applications makes the community public. */
+    public record OpenRequest(@NotNull Boolean open, Boolean makeCommunityPublic) {}
 
     @GetMapping("/discover")
     public List<SportsTeamCompetitionApplicationService.CompetitionView> discover(
@@ -47,7 +48,8 @@ public class SportsTeamCompetitionApplicationController {
     public SportsTeamCompetitionApplicationService.CompetitionView configure(
         @PathVariable Long communityId,@PathVariable String type,@PathVariable Long competitionId,
         @Valid @RequestBody OpenRequest request,Authentication auth) {
-        return service.configure(communityId,type,competitionId,request.open(),auth.getName());
+        return service.configure(communityId,type,competitionId,request.open(),auth.getName(),
+            Boolean.TRUE.equals(request.makeCommunityPublic()));
     }
     @PostMapping("/communities/{communityId}/{type}/{competitionId}")
     @PreAuthorize("isAuthenticated()")
