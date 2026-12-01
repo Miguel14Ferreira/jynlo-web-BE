@@ -120,6 +120,24 @@ public class SessionTeamSuggestionService {
         return suggestion;
     }
 
+    /**
+     * "Top 5 vs Bottom 5": the same strength as the balanced teams, but the better half of the
+     * players against the other half. With an odd number the extra player joins the weaker team.
+     */
+    static SessionTeamSuggestionResponse topVersusBottom(SessionTeamSuggestionResponse balanced) {
+        List<SessionTeamPlayerResponse> everyone = new ArrayList<>(balanced.teamA());
+        everyone.addAll(balanced.teamB());
+        everyone.sort(java.util.Comparator.comparingDouble(SessionTeamPlayerResponse::strengthScore).reversed()
+                .thenComparing(SessionTeamPlayerResponse::username));
+        int top = everyone.size() / 2;
+        List<SessionTeamPlayerResponse> a = List.copyOf(everyone.subList(0, top));
+        List<SessionTeamPlayerResponse> b = List.copyOf(everyone.subList(top, everyone.size()));
+        double scoreA = a.stream().mapToDouble(SessionTeamPlayerResponse::strengthScore).sum();
+        double scoreB = b.stream().mapToDouble(SessionTeamPlayerResponse::strengthScore).sum();
+        return new SessionTeamSuggestionResponse(a, b, Math.round(scoreA * 100) / 100.0,
+                Math.round(scoreB * 100) / 100.0, balanced.playersWithStats(), balanced.totalPlayers());
+    }
+
     @Transactional(readOnly = true)
     public SessionTeamSuggestionResponse suggest(Long sessionId, String username) {
         return suggest(sessionId, username, "FORM");
@@ -127,6 +145,9 @@ public class SessionTeamSuggestionService {
 
     @Transactional(readOnly = true)
     public SessionTeamSuggestionResponse suggest(Long sessionId, String username, String source) {
+        if ("TOP_BOTTOM".equals(source)) {
+            return topVersusBottom(suggest(sessionId, username, "AUTO"));
+        }
         if (!"AUTO".equals(source) && !"FORM".equals(source) && !"EXCEL_POINTS".equals(source) && !"RANDOM".equals(source) && !"MANUAL".equals(source)) {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.BAD_REQUEST, "Origem de classificação inválida");
