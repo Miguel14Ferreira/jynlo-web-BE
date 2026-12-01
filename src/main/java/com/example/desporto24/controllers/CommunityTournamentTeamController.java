@@ -159,6 +159,14 @@ public class CommunityTournamentTeamController {
                 communityId, tournamentId, teamId, authentication.getName());
     }
 
+    @DeleteMapping("/{teamId}/players/me")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void leaveTeam(
+            @PathVariable Long communityId, @PathVariable Long tournamentId,
+            @PathVariable Long teamId, Authentication authentication) {
+        service.leaveTeam(communityId, tournamentId, teamId, authentication.getName());
+    }
+
     public record TeamAdminTransferRequest(@jakarta.validation.constraints.NotNull Long profileId) {}
 
     @GetMapping("/{teamId}/administrator")

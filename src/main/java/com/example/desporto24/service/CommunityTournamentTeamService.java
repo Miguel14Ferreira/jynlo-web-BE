@@ -317,6 +317,27 @@ public class CommunityTournamentTeamService {
         }
     }
 
+    /** A player leaves a team they joined (only while the tournament is being prepared). */
+    public void leaveTeam(Long communityId, Long tournamentId, Long teamId, String username) {
+        Profile actor = actor(username);
+        // Being on the roster is what matters: players can join through an invitation link without being members.
+        requireDraft(lockedTeamTournament(communityId, tournamentId));
+        CommunityTournamentTeam managed = team(tournamentId, teamId);
+        var entry = playerRepository.findByTeamIdAndProfileId(teamId, actor.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Não fazes parte desta equipa"));
+        boolean admin = managed.getAdminProfile() != null
+                && Objects.equals(managed.getAdminProfile().getId(), actor.getId());
+        if (admin && playerRepository.countByTeamId(teamId) > 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "És o administrador da equipa: passa primeiro a administração a outro jogador");
+        playerRepository.delete(entry);
+        if (managed.getPendingAdminProfile() != null
+                && Objects.equals(managed.getPendingAdminProfile().getId(), actor.getId())) {
+            managed.setPendingAdminProfile(null);
+            teamRepository.saveAndFlush(managed);
+        }
+    }
+
     public void deleteTeam(Long communityId, Long tournamentId, Long teamId, String username) {
         Profile actor = actor(username);
         requireManager(communityId, actor);
