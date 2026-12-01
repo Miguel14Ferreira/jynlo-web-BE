@@ -58,7 +58,9 @@ public class GroupCallService {
         }
     }
 
-    public record Status(boolean active, String media, int participants, String startedBy, Instant startedAt) {}
+    public record Member(String username, String identity) {}
+    public record Status(boolean active, String media, int participants, String startedBy, Instant startedAt,
+                         java.util.List<Member> members) {}
     public record Session(UUID callId, String media, String serverUrl, String token, Instant expiresAt, int participants) {}
 
     public boolean available() {
@@ -69,8 +71,8 @@ public class GroupCallService {
     public synchronized Status status(String actor, String kind, String id) {
         String key = access(actor, kind, id);
         Call call = live(key, Instant.now());
-        return call == null ? new Status(false, null, 0, null, null)
-                : new Status(true, call.media, call.members.size(), call.startedBy, call.startedAt);
+        return call == null ? new Status(false, null, 0, null, null, java.util.List.of())
+                : new Status(true, call.media, call.members.size(), call.startedBy, call.startedAt, members(call));
     }
 
     /** Starts the conversation's call, or joins the one already on. */
@@ -98,8 +100,8 @@ public class GroupCallService {
         Call call = live(key, now);
         String me = actor.toLowerCase(Locale.ROOT);
         if (call != null && call.members.containsKey(me)) call.members.put(me, now);
-        return call == null ? new Status(false, null, 0, null, null)
-                : new Status(true, call.media, call.members.size(), call.startedBy, call.startedAt);
+        return call == null ? new Status(false, null, 0, null, null, java.util.List.of())
+                : new Status(true, call.media, call.members.size(), call.startedBy, call.startedAt, members(call));
     }
 
     public synchronized void leave(String actor, String kind, String id) {
@@ -120,6 +122,14 @@ public class GroupCallService {
             return null;
         }
         return call;
+    }
+
+    /** Who is in the call, with the opaque LiveKit identity, so the call screen can name each tile. */
+    private java.util.List<Member> members(Call call) {
+        return call.members.keySet().stream()
+                .map(u -> profiles.findUserByUsernameIgnoreCase(u)
+                        .map(p -> new Member(p.getUsername(), "jynlo-user-" + p.getId())).orElse(null))
+                .filter(java.util.Objects::nonNull).toList();
     }
 
     private String access(String actor, String kind, String id) {

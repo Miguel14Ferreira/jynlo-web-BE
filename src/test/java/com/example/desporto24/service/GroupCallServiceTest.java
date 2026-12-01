@@ -18,6 +18,7 @@ class GroupCallServiceTest {
         when(profiles.findUserByUsernameIgnoreCase(anyString())).thenAnswer(a -> {
             Profile p = mock(Profile.class);
             when(p.getId()).thenReturn((long) Math.abs(a.getArgument(0, String.class).hashCode()));
+            when(p.getUsername()).thenReturn(a.getArgument(0, String.class));
             return Optional.of(p);
         });
         GroupCallService s = new GroupCallService(inbox, profiles);
@@ -35,6 +36,8 @@ class GroupCallServiceTest {
         assertEquals(a.callId(), b.callId());
         assertEquals("video", b.media());
         assertEquals(2, s.status("ana", "community", "7").participants());
+        assertEquals(java.util.List.of("ana", "rui"),
+                s.heartbeat("ana", "community", "7").members().stream().map(GroupCallService.Member::username).toList());
         s.leave("ana", "community", "7");
         assertTrue(s.status("rui", "community", "7").active());
         s.leave("rui", "community", "7");
