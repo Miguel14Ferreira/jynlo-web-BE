@@ -257,6 +257,7 @@ public class MobilePushDeliveryService {
             if (image != null && "CHAT_MESSAGE".equals(category)) {
                 // Android shows it as the large icon; iOS needs the app's notification extension (mutable content).
                 payload.put("richContent", Map.of("image", image));
+                payload.put("data", Map.of("kind", "notification", "id", notificationId, "senderAvatar", image));
                 payload.put("mutableContent", true);
             }
             byte[] body = json.writeValueAsBytes(payload);
