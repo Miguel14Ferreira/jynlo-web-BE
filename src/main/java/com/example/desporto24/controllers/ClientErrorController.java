@@ -33,7 +33,9 @@ public class ClientErrorController {
     public ResponseEntity<Void> report(@RequestBody(required = false) ClientErrorReporter.Report report,
                                        HttpServletRequest request,
                                        Authentication authentication) {
-        if (request.getContentLengthLong() > MAX_BODY_BYTES) {
+        // Unknown length (chunked) is refused too: the size limit must hold before the body is read.
+        long length = request.getContentLengthLong();
+        if (length < 0 || length > MAX_BODY_BYTES) {
             return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).build();
         }
         boolean signedIn = authentication != null && authentication.isAuthenticated()
