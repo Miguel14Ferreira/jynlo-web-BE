@@ -29,6 +29,8 @@ public class MessageRequestService {
     public enum Mode { DIRECT, REQUEST, PENDING, RECEIVED, NOT_ALLOWED }
     public record Availability(Mode mode, String reason) {}
     public record IncomingRequest(Long id, String username, String fullName, String profilePicUrl, String text, Instant createdAt) {}
+    /** Someone this account can chat with because a message request between them was accepted. */
+    public record AcceptedPeer(String username, String fullName, String nickname, String profilePicUrl, boolean friend) {}
 
     private static final Set<String> FINAL = Set.of("DECLINED");
     private final JdbcTemplate jdbc;
@@ -209,6 +211,32 @@ public class MessageRequestService {
                  order by r.created_at desc limit 100
                 """, (rs, i) -> new IncomingRequest(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4),
                 rs.getString(5), rs.getTimestamp(6).toInstant()), me.getId());
+    }
+
+    /**
+     * People with an accepted message request in either direction (not friends by that alone), so the
+     * conversation shows in both inboxes. Blocked pairs and deleted accounts are left out.
+     */
+    public List<AcceptedPeer> acceptedPeers(String username) {
+        Profile me = profile(username);
+        List<Long> ids = jdbc.queryForList("""
+                select case when r.sender_id = ? then r.recipient_id else r.sender_id end
+                  from message_request r
+                 where r.status = 'ACCEPTED' and (r.sender_id = ? or r.recipient_id = ?)
+                 order by r.decided_at desc nulls last limit 200
+                """, Long.class, me.getId(), me.getId(), me.getId());
+        List<AcceptedPeer> out = new java.util.ArrayList<>();
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        for (Long id : ids) {
+            if (id == null || !seen.add(id)) continue;
+            Profile peer = profiles.findById(id).orElse(null);
+            if (peer == null || peer.getUsername() == null) continue;
+            if (peer.getEmail() != null && peer.getEmail().toLowerCase(java.util.Locale.ROOT).endsWith("@deleted.invalid")) continue;
+            if (blocks.isBlockedBetween(me, peer)) continue;
+            boolean friend = friends.findConnection(me.getId(), peer.getId()).isPresent();
+            out.add(new AcceptedPeer(peer.getUsername(), peer.getFullName(), peer.getNickname(), peer.getProfilePicUrl(), friend));
+        }
+        return out;
     }
 
     public int pendingCount(String username) {

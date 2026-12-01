@@ -66,6 +66,12 @@ public class MessageRequestController {
         return ResponseEntity.noContent().build();
     }
 
+    /** People this account can chat with through an accepted message request (both directions). */
+    @GetMapping("/accepted")
+    public List<MessageRequestService.AcceptedPeer> accepted(Authentication auth) {
+        return requests.acceptedPeers(auth.getName());
+    }
+
     @GetMapping("/policy")
     public Map<String, String> policy(Authentication auth) {
         return Map.of("policy", requests.myPolicy(auth.getName()).name());
