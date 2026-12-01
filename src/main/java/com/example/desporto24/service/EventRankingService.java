@@ -262,6 +262,7 @@ public class EventRankingService {
 
     static List<Row> table(List<Event> events, String kind, Map<Long, String> names) {
         Map<Long, int[]> totals = new LinkedHashMap<>(); // points, events, wins, podiums
+        Map<Long, Map<Integer, Integer>> placeCounts = new HashMap<>(); // F1 countback tie-break
         Map<Long, BigDecimal> best = new HashMap<>();
         for (Event event : events) {
             for (Placed p : event.results()) {
@@ -270,6 +271,7 @@ public class EventRankingService {
                 t[1]++;
                 if (p.place() != null && p.place() == 1) t[2]++;
                 if (p.place() != null && p.place() <= 3) t[3]++;
+                if (p.place() != null) placeCounts.computeIfAbsent(p.participantId(), id -> new HashMap<>()).merge(p.place(), 1, Integer::sum);
                 if (p.value() != null) {
                     best.merge(p.participantId(), p.value(), (a, b) -> TIME.equals(kind)
                             ? (a.compareTo(b) <= 0 ? a : b) : (a.compareTo(b) >= 0 ? a : b));
@@ -277,9 +279,10 @@ public class EventRankingService {
             }
         }
         List<Long> order = new ArrayList<>(totals.keySet());
+        Comparator<Long> countback = (a, b) -> -RaceCountback.compare(
+                placeCounts.getOrDefault(a, Map.of()), placeCounts.getOrDefault(b, Map.of()));
         order.sort(Comparator.<Long>comparingInt(id -> totals.get(id)[0]).reversed()
-                .thenComparing(Comparator.<Long>comparingInt(id -> totals.get(id)[2]).reversed())
-                .thenComparing(Comparator.<Long>comparingInt(id -> totals.get(id)[3]).reversed())
+                .thenComparing(countback)
                 .thenComparing(id -> names.getOrDefault(id, "").toLowerCase(Locale.ROOT)));
         List<Row> rows = new ArrayList<>();
         int position = 0;
@@ -288,7 +291,7 @@ public class EventRankingService {
             if (i == 0) position = 1;
             else {
                 int[] prev = totals.get(order.get(i - 1));
-                if (prev[0] != t[0] || prev[2] != t[2] || prev[3] != t[3]) position = i + 1;
+                if (prev[0] != t[0] || countback.compare(order.get(i - 1), order.get(i)) != 0) position = i + 1;
             }
             rows.add(new Row(position, order.get(i), names.getOrDefault(order.get(i), "?"), t[0], t[1], t[2], t[3],
                     best.get(order.get(i))));

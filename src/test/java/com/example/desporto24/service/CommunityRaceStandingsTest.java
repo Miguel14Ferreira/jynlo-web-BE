@@ -56,6 +56,26 @@ class CommunityRaceStandingsTest {
         assertEquals(1, maria.wins());
     }
 
+    @Test void equalPointsAreBrokenLikeF1ByWinsThenSecondPlacesThenThirdPlaces() {
+        // Rui: 1st + 3rd + 3rd. Ana: 1st + 2nd + 4th. With 10,6,4,2 both have 18 points and one win;
+        // Rui has more podiums, but Ana has more 2nd places, so (as in F1) Ana is ahead.
+        var races = List.of(
+                race(1, "Karting", driver(1, 11, "Rui", 1, 0), driver(2, 22, "Ana", 2, 0), driver(3, 33, "Tó", 3, 0)),
+                race(2, "Karting", driver(4, 22, "Ana", 1, 0), driver(5, 33, "Tó", 2, 0), driver(6, 11, "Rui", 3, 0)),
+                race(3, "Karting", driver(7, 33, "Tó", 1, 0), driver(8, 44, "Zé", 2, 0), driver(9, 11, "Rui", 3, 0),
+                        driver(10, 22, "Ana", 4, 0)));
+        var rule = new CommunityRaceRuleResponse("Karting", List.of(10, 6, 4, 2));
+        var rows = CommunityRaceStandings.calculate(races, List.of(rule)).get(0).standings();
+        assertEquals(20, rows.get(0).championshipPoints());
+        assertEquals("Tó", rows.get(0).fullName());
+        assertEquals(18, rows.get(1).championshipPoints());
+        assertEquals(18, rows.get(2).championshipPoints());
+        assertEquals("Ana", rows.get(1).fullName());
+        assertEquals(2, rows.get(1).position());
+        assertEquals("Rui", rows.get(2).fullName());
+        assertEquals(3, rows.get(2).position(), "different countback means different places");
+    }
+
     @Test void mixedCommunitySeparatesTennisKartingCyclingAndMeasuredAthletics() {
         // A community may use the same identity across completely different sports.
         // Race championship points must never be confused with Tennis sets,

@@ -21,6 +21,8 @@ final class CommunityRaceStandings {
         int bestFinish = Integer.MAX_VALUE;
         int points;
         int penalties;
+        /** How many times this driver finished in each place (for the F1 countback tie-break). */
+        final Map<Integer, Integer> places = new HashMap<>();
 
         Tally(CommunityRoundEntryResponse entry) {
             id = entry.communityPlayerId();
@@ -92,6 +94,7 @@ final class CommunityRaceStandings {
                 if (place == 1) person.wins++;
                 if (place <= 3) person.podiums++;
                 person.bestFinish = Math.min(person.bestFinish, place);
+                person.places.merge(place, 1, Integer::sum);
                 if (rule != null) {
                     int base = place <= points.size() ? points.get(place - 1) : 0;
                     int penalty = Math.max(0, entry.racePenaltyPoints());
@@ -132,11 +135,7 @@ final class CommunityRaceStandings {
     private static int sportCompare(Tally a, Tally b, CommunityRaceRuleResponse rule) {
         int c = rule == null ? 0 : Integer.compare(a.points, b.points);
         if (c != 0) return c;
-        c = Integer.compare(a.wins, b.wins);
-        if (c != 0) return c;
-        c = Integer.compare(a.podiums, b.podiums);
-        if (c != 0) return c;
-        c = Integer.compare(b.bestFinish, a.bestFinish);
-        return c;
+        // F1 countback: more wins, then more 2nd places, then more 3rd places, …
+        return RaceCountback.compare(a.places, b.places);
     }
 }
