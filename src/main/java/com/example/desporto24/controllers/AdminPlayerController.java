@@ -76,7 +76,8 @@ public class AdminPlayerController {
                 .map(profile -> new PlayerSummary(
                         profile.getId(), profile.getUsername(), profile.getFullName(),
                         profile.getNickname(), profile.getRole(),
-                        profile.getEnabled(), profile.getNotLocked(), profile.getModerationSuspendedAt()))
+                        profile.getEnabled(), profile.getNotLocked(), profile.getModerationSuspendedAt(),
+                        profile.getEmail()))
                 .toList();
         return new PlayerSearchResponse(players, page, results.hasNext());
     }
@@ -108,6 +109,8 @@ public class AdminPlayerController {
 
     public record PlayerSummary(
             Long id, String username, String fullName, String nickname,
-            String role, Boolean enabled, Boolean notLocked, java.time.Instant moderationSuspendedAt) {}
+            String role, Boolean enabled, Boolean notLocked, java.time.Instant moderationSuspendedAt,
+            // Admins only (class-level guard): the email the account was registered with, for support.
+            String email) {}
     public record PlayerSearchResponse(List<PlayerSummary> players, int page, boolean hasMore) {}
 }

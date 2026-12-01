@@ -103,6 +103,7 @@ public interface ProfileRepository extends JpaRepository<Profile, Long> {
                     LOWER(COALESCE(p.username, '')) LIKE CONCAT('%', :name, '%') ESCAPE '!'
                     OR LOWER(COALESCE(p.fullName, '')) LIKE CONCAT('%', :name, '%') ESCAPE '!'
                     OR LOWER(COALESCE(p.nickname, '')) LIKE CONCAT('%', :name, '%') ESCAPE '!'
+                    OR LOWER(COALESCE(p.email, '')) LIKE CONCAT('%', :name, '%') ESCAPE '!'
                )
              ORDER BY LOWER(p.username), p.id
              """)

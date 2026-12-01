@@ -22,12 +22,14 @@ class AdminPlayerControllerTest {
         Profile player = new Profile();
         player.setId(8L);
         player.setUsername("jogador");
+        player.setEmail("jogador@example.com");
         when(repository.searchAdminPlayers("", PageRequest.of(0, 10)))
                 .thenReturn(new org.springframework.data.domain.SliceImpl<>(
                         List.of(player), PageRequest.of(0, 10), false));
         var result = controller.search("  ", 0);
         assertEquals(1, result.players().size());
         assertEquals("jogador", result.players().get(0).username());
+        assertEquals("jogador@example.com", result.players().get(0).email());
         assertFalse(result.hasMore());
         verify(repository).searchAdminPlayers("", PageRequest.of(0, 10));
     }
