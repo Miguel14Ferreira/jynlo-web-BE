@@ -74,7 +74,7 @@ public class OnlinePaymentService {
     @Transactional
     public Status status(String username) {
         if (!stripe.enabled()) return new Status(false, false, false);
-        StripeConnectedAccount account = accounts.findByUsernameIgnoreCase(username).orElse(null);
+        StripeConnectedAccount account = current(username).orElse(null);
         if (account == null) return new Status(true, false, false);
         if (!account.isChargesEnabled()) refresh(account);
         return new Status(true, true, account.isChargesEnabled());
@@ -89,11 +89,16 @@ public class OnlinePaymentService {
         StripeConnectedAccount account = accounts.findByUsernameIgnoreCase(username).orElseGet(() -> {
             StripeConnectedAccount fresh = new StripeConnectedAccount();
             fresh.setUsername(profile.getUsername());
-            fresh.setStripeAccountId(stripe.createAccount(profile.getEmail()));
-            fresh.setChargesEnabled(false);
-            fresh.setUpdatedAt(Instant.now());
-            return accounts.save(fresh);
+            return fresh;
         });
+        if (account.getStripeAccountId() == null || account.isLivemode() != stripe.live()) {
+            // First time, or the account was made in the other mode (test vs live): make one for the current mode.
+            account.setStripeAccountId(stripe.createAccount(profile.getEmail()));
+            account.setLivemode(stripe.live());
+            account.setChargesEnabled(false);
+            account.setUpdatedAt(Instant.now());
+            account = accounts.save(account);
+        }
         String back = siteUrl + safePath(returnPath);
         return new Link(stripe.onboardingLink(account.getStripeAccountId(), back, back));
     }
@@ -120,7 +125,7 @@ public class OnlinePaymentService {
         }
         Profile organiser = session.getProfile();
         StripeConnectedAccount account = organiser == null ? null
-                : accounts.findByUsernameIgnoreCase(organiser.getUsername()).orElse(null);
+                : current(organiser.getUsername()).orElse(null);
         if (account == null || !account.isChargesEnabled()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "O organizador ainda não ativou os pagamentos na app.");
         }
@@ -160,7 +165,7 @@ public class OnlinePaymentService {
         if (cents < 50) throw new ResponseStatusException(HttpStatus.CONFLICT, "Este jogo não tem preço definido.");
         Profile organiser = session.getProfile();
         StripeConnectedAccount account = organiser == null ? null
-                : accounts.findByUsernameIgnoreCase(organiser.getUsername()).orElse(null);
+                : current(organiser.getUsername()).orElse(null);
         if (account == null || !account.isChargesEnabled()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "O organizador ainda não ativou os pagamentos na app.");
         }
@@ -383,7 +388,12 @@ public class OnlinePaymentService {
 
     public boolean organiserCanReceive(String username) {
         if (!stripe.enabled() || username == null) return false;
-        return accounts.findByUsernameIgnoreCase(username).map(StripeConnectedAccount::isChargesEnabled).orElse(false);
+        return current(username).map(StripeConnectedAccount::isChargesEnabled).orElse(false);
+    }
+
+    /** The organiser's account for the current mode; a test account does not count once live keys are in use. */
+    private java.util.Optional<StripeConnectedAccount> current(String username) {
+        return accounts.findByUsernameIgnoreCase(username).filter(a -> a.isLivemode() == stripe.live());
     }
 
     private void refresh(StripeConnectedAccount account) {

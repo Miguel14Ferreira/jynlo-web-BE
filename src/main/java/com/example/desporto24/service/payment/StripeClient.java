@@ -51,6 +51,9 @@ public class StripeClient {
         this.webhookSecret = webhookSecret == null ? "" : webhookSecret.trim();
     }
 
+    /** Live keys (real money) or test keys. */
+    public boolean live() { return secretKey.startsWith("sk_live_") || secretKey.startsWith("rk_live_"); }
+
     public boolean enabled() { return !secretKey.isEmpty() && !webhookSecret.isEmpty(); }
 
     /** A connected account (Accounts v2) that accepts card payments and has its own full Stripe Dashboard. */

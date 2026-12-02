@@ -18,6 +18,10 @@ public class VenueStripeAccount {
     @Column(name = "stripe_account_id", nullable = false, unique = true, length = 64)
     private String stripeAccountId;
 
+    /** Made with live keys (true) or test keys (false): the two kinds of account never mix. */
+    @Column(name = "livemode", nullable = false)
+    private boolean livemode;
+
     @Column(name = "charges_enabled", nullable = false)
     private boolean chargesEnabled;
 

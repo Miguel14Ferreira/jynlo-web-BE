@@ -57,7 +57,7 @@ public class VenueOnlinePaymentService {
     @Transactional
     public Status status(Long venueId) {
         if (!stripe.enabled()) return new Status(false, false, false);
-        VenueStripeAccount account = accounts.findById(venueId).orElse(null);
+        VenueStripeAccount account = current(venueId).orElse(null);
         if (account == null) return new Status(true, false, false);
         if (!account.isChargesEnabled()) refresh(account);
         return new Status(true, true, account.isChargesEnabled());
@@ -72,19 +72,24 @@ public class VenueOnlinePaymentService {
         VenueStripeAccount account = accounts.findById(venueId).orElseGet(() -> {
             VenueStripeAccount fresh = new VenueStripeAccount();
             fresh.setVenueId(venueId);
-            fresh.setStripeAccountId(stripe.createAccount(profile.getEmail()));
-            fresh.setChargesEnabled(false);
-            fresh.setCreatedBy(profile.getUsername());
-            fresh.setUpdatedAt(Instant.now());
-            return accounts.save(fresh);
+            return fresh;
         });
+        if (account.getStripeAccountId() == null || account.isLivemode() != stripe.live()) {
+            // First time, or the account was made in the other mode (test vs live): make one for the current mode.
+            account.setStripeAccountId(stripe.createAccount(profile.getEmail()));
+            account.setLivemode(stripe.live());
+            account.setChargesEnabled(false);
+            account.setCreatedBy(profile.getUsername());
+            account.setUpdatedAt(Instant.now());
+            account = accounts.save(account);
+        }
         String back = siteUrl + "/menu/venues/" + venueId + "/manage";
         return new OnlinePaymentService.Link(stripe.onboardingLink(account.getStripeAccountId(), back, back));
     }
 
     public boolean venueCanReceive(Long venueId) {
         if (!stripe.enabled() || venueId == null) return false;
-        return accounts.findById(venueId).map(VenueStripeAccount::isChargesEnabled).orElse(false);
+        return current(venueId).map(VenueStripeAccount::isChargesEnabled).orElse(false);
     }
 
     /** Player: Stripe's payment page for a confirmed booking at a venue that takes payments in the app. */
@@ -106,7 +111,7 @@ public class VenueOnlinePaymentService {
         }
         Integer cents = booking.getPriceCents();
         if (cents == null || cents < 50) throw new ResponseStatusException(HttpStatus.CONFLICT, "Esta reserva não tem preço definido. Paga no recinto.");
-        VenueStripeAccount account = accounts.findById(booking.getVenueId()).orElse(null);
+        VenueStripeAccount account = current(booking.getVenueId()).orElse(null);
         if (account == null || !account.isChargesEnabled()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "O recinto ainda não ativou os pagamentos na app. Paga no recinto.");
         }
@@ -195,6 +200,11 @@ public class VenueOnlinePaymentService {
             a.setUpdatedAt(Instant.now());
             accounts.save(a);
         });
+    }
+
+    /** The venue's account for the current mode; a test account does not count once live keys are in use. */
+    private java.util.Optional<VenueStripeAccount> current(Long venueId) {
+        return accounts.findById(venueId).filter(a -> a.isLivemode() == stripe.live());
     }
 
     private void refresh(VenueStripeAccount account) {

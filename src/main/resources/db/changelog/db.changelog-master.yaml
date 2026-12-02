@@ -636,3 +636,5 @@ databaseChangeLog:
       file: db/changelog/changes/2026-12-02-online-payment-refunds.yaml
   - include:
       file: db/changelog/changes/2026-12-02-guest-online-payments.yaml
+  - include:
+      file: db/changelog/changes/2026-12-02-stripe-account-mode.yaml
