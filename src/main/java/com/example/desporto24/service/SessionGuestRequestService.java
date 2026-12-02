@@ -379,7 +379,8 @@ public class SessionGuestRequestService {
 
     @Transactional
     /** How a confirmed guest (no account) pays: shown on their invitation page, proven by the private receipt. */
-    public record GuestPayment(java.math.BigDecimal priceAmount, String method, String mbwayPhone, boolean paid) {}
+    public record GuestPayment(java.math.BigDecimal priceAmount, String method, String mbwayPhone, boolean paid,
+                               java.time.Instant payOpensAt) {}
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.desporto24.repository.session.SessionPaymentSetupRepository paymentSetups;
@@ -397,7 +398,8 @@ public class SessionGuestRequestService {
         var setup = paymentSetups == null ? null : paymentSetups.findById(sessionId).orElse(null);
         String method = setup == null ? null : setup.getMethod();
         String phone = setup == null || !"MBWAY".equals(method) ? null : setup.getMbwayPhone();
-        return new GuestPayment(session.getPriceAmount(), method, phone, request.getPaidConfirmedAt() != null);
+        return new GuestPayment(session.getPriceAmount(), method, phone, request.getPaidConfirmedAt() != null,
+                SessionPaymentService.payOpensAt(session));
     }
 
     /** A confirmed guest pays their place in the app (Stripe); proven by the private receipt, no account. */

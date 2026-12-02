@@ -50,7 +50,13 @@ public class SessionPaymentService {
     }
     public record Payments(BigDecimal priceAmount, boolean organiser, String method, String mbwayPhone,
                            Mine me, int confirmedCount, int playerCount, List<Player> players,
-                           Instant lastReminderAt, Payee payee) {
+                           Instant lastReminderAt, Payee payee, Instant payOpensAt) {
+        public Payments(BigDecimal priceAmount, boolean organiser, String method, String mbwayPhone,
+                        Mine me, int confirmedCount, int playerCount, List<Player> players,
+                        Instant lastReminderAt, Payee payee) {
+            this(priceAmount, organiser, method, mbwayPhone, me, confirmedCount, playerCount,
+                    players, lastReminderAt, payee, null);
+        }
         public Payments(BigDecimal priceAmount, boolean organiser, String method, String mbwayPhone,
                         Mine me, int confirmedCount, int playerCount, List<Player> players,
                         Instant lastReminderAt) {
@@ -389,7 +395,20 @@ public class SessionPaymentService {
         return new Payments(access.session().getPriceAmount(), access.organiser(),
                 setup == null ? null : setup.getMethod(), phone, mine, confirmed, players.size() + guests.size(), list,
                 access.organiser() && setup != null ? setup.getLastReminderAt() : null,
-                payee(access.session()));
+                payee(access.session()), payOpensAt(access.session()));
+    }
+
+    /** Paying in the app opens after the game (about an hour after the start), so only people who played pay. */
+    public static final java.time.Duration PAY_AFTER_START = java.time.Duration.ofMinutes(60);
+
+    public static Instant payOpensAt(Session session) {
+        return session == null || session.getGameDate() == null ? null
+                : session.getGameDate().toInstant().plus(PAY_AFTER_START);
+    }
+
+    public static boolean payOpen(Session session, Instant now) {
+        Instant opens = payOpensAt(session);
+        return opens == null || !now.isBefore(opens);
     }
 
     private void notify(Profile recipient, Session session, String subject, String message) {

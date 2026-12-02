@@ -115,6 +115,9 @@ public class OnlinePaymentService {
         }
         int cents = cents(session.getPriceAmount());
         if (cents < 50) throw new ResponseStatusException(HttpStatus.CONFLICT, "Este jogo não tem preço definido.");
+        if (!SessionPaymentService.payOpen(session, Instant.now())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "O pagamento na app abre depois do jogo.");
+        }
         Profile actor = profiles.findUserByUsername(username)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Conta não encontrada"));
         SessionParticipant mine = participants
@@ -163,6 +166,9 @@ public class OnlinePaymentService {
         }
         int cents = cents(session.getPriceAmount());
         if (cents < 50) throw new ResponseStatusException(HttpStatus.CONFLICT, "Este jogo não tem preço definido.");
+        if (!SessionPaymentService.payOpen(session, Instant.now())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "O pagamento na app abre depois do jogo.");
+        }
         Profile organiser = session.getProfile();
         StripeConnectedAccount account = organiser == null ? null
                 : current(organiser.getUsername()).orElse(null);
