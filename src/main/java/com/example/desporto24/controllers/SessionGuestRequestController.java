@@ -86,6 +86,14 @@ public class SessionGuestRequestController {
             @RequestBody SessionGuestRequestService.GuestRequestInput body){
         return guests.request(sessionId,body);
     }
+    /** Confirmed guest (private receipt, no account): Stripe's payment page for their place. */
+    @PostMapping("/guest-requests/checkout")
+    public com.example.desporto24.service.payment.OnlinePaymentService.Link guestCheckout(
+            @PathVariable Long sessionId,
+            @RequestBody SessionGuestRequestService.GuestCheckoutInput body){
+        return guests.guestCheckout(sessionId,body);
+    }
+
     @PostMapping("/guest-requests/payment")
     public SessionGuestRequestService.GuestPayment payment(
             @PathVariable Long sessionId,

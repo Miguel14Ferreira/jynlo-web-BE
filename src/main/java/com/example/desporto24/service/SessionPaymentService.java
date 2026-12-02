@@ -377,13 +377,15 @@ public class SessionPaymentService {
         }
         java.util.Set<Long> paidOnline = access.organiser() && online != null
                 ? online.paidOnline(sessionId) : java.util.Set.of();
+        java.util.Set<Long> guestsPaidOnline = access.organiser() && online != null
+                ? online.guestsPaidOnline(sessionId) : java.util.Set.of();
         List<Player> list = !access.organiser() ? List.of() : java.util.stream.Stream.concat(players.stream().map(p -> {
             SessionParticipantPayment row = rows.get(p.getId());
             return new Player(p.getProfile().getUsername(), p.getProfile().getProfilePicUrl(),
                     row == null ? null : row.getClaimedAt(), row == null ? null : row.getConfirmedAt(),
                     p.getProfile().getUsername(), false, paidOnline.contains(p.getId()));
         }), guests.stream().map(g -> new Player("guest:" + g.getId(), null, null, g.getPaidConfirmedAt(),
-                g.getDisplayName(), true))).toList();
+                g.getDisplayName(), true, guestsPaidOnline.contains(g.getId())))).toList();
         return new Payments(access.session().getPriceAmount(), access.organiser(),
                 setup == null ? null : setup.getMethod(), phone, mine, confirmed, players.size() + guests.size(), list,
                 access.organiser() && setup != null ? setup.getLastReminderAt() : null,

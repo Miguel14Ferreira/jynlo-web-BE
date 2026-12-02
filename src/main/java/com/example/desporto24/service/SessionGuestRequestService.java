@@ -400,6 +400,27 @@ public class SessionGuestRequestService {
         return new GuestPayment(session.getPriceAmount(), method, phone, request.getPaidConfirmedAt() != null);
     }
 
+    /** A confirmed guest pays their place in the app (Stripe); proven by the private receipt, no account. */
+    public record GuestCheckoutInput(String receipt, String returnPath) {}
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.context.annotation.Lazy
+    private com.example.desporto24.service.payment.OnlinePaymentService onlinePayments;
+
+    @Transactional
+    public com.example.desporto24.service.payment.OnlinePaymentService.Link guestCheckout(Long sessionId, GuestCheckoutInput input) {
+        String receipt = input == null ? null : input.receipt();
+        if (receipt == null || !receipt.matches("[A-Za-z0-9_-]{43}")) throw invalid("Comprovativo inválido");
+        SessionGuestRequest request = requests.findBySessionIdAndReceiptHash(sessionId, hash(receipt))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido não encontrado"));
+        if (request.getStatus() != SessionGuestRequest.State.APPROVED)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Só quem tem presença confirmada pode pagar");
+        if (onlinePayments == null)
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Os pagamentos na app ainda não estão ativos.");
+        return onlinePayments.checkoutForGuest(sessionId, request.getId(), request.getPaidConfirmedAt() != null,
+                input.returnPath());
+    }
+
     @Transactional
     public GuestReceipt status(Long sessionId,ReceiptInput input) {
         String receipt=input==null?null:input.receipt();

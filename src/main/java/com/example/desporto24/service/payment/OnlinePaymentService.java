@@ -48,6 +48,9 @@ public class OnlinePaymentService {
     private final ProfileRepository profiles;
     private final VenueOnlinePaymentService venuePayments;
     private final String siteUrl;
+    /** Optional so older tests can build the service: guests (no account) paying in the app. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.repository.session.SessionGuestRequestRepository guestRequests;
 
     public OnlinePaymentService(StripeClient stripe, StripeConnectedAccountRepository accounts,
                                 SessionOnlinePaymentRepository onlinePayments, SessionRepository sessions,
@@ -139,6 +142,47 @@ public class OnlinePaymentService {
         return new Link(link.url());
     }
 
+    /**
+     * A guest (no account) pays their place in the app. The caller has already proven who they are with their
+     * private receipt; returnPath brings them back to their invitation page.
+     */
+    @Transactional
+    public Link checkoutForGuest(Long sessionId, Long guestRequestId, boolean alreadyPaid, String returnPath) {
+        requireEnabled();
+        if (alreadyPaid) throw new ResponseStatusException(HttpStatus.CONFLICT, "Já pagaste este jogo.");
+        Session session = sessions.findById(sessionId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sessão não encontrada"));
+        var setup = setups.findById(sessionId).orElse(null);
+        if (setup == null || !SessionPaymentService.ONLINE.equals(setup.getMethod())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Este jogo não recebe pagamentos na app.");
+        }
+        int cents = cents(session.getPriceAmount());
+        if (cents < 50) throw new ResponseStatusException(HttpStatus.CONFLICT, "Este jogo não tem preço definido.");
+        Profile organiser = session.getProfile();
+        StripeConnectedAccount account = organiser == null ? null
+                : accounts.findByUsernameIgnoreCase(organiser.getUsername()).orElse(null);
+        if (account == null || !account.isChargesEnabled()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "O organizador ainda não ativou os pagamentos na app.");
+        }
+        String back = siteUrl + safePath(returnPath);
+        String sep = back.contains("?") ? "&" : "?";
+        Map<String, String> metadata = new LinkedHashMap<>();
+        metadata.put("jynlo_session_id", String.valueOf(sessionId));
+        metadata.put("jynlo_guest_request_id", String.valueOf(guestRequestId));
+        StripeClient.CheckoutLink link = stripe.checkout(account.getStripeAccountId(), cents,
+                "Jogo de " + sport(session) + " na Jynlo", back + sep + "pagamento=ok", back + sep + "pagamento=cancelado", metadata);
+        SessionOnlinePayment row = new SessionOnlinePayment();
+        row.setCheckoutSessionId(link.id());
+        row.setSessionId(sessionId);
+        row.setGuestRequestId(guestRequestId);
+        row.setStripeAccountId(account.getStripeAccountId());
+        row.setAmountCents(cents);
+        row.setStatus(SessionOnlinePayment.Status.PENDING);
+        row.setCreatedAt(Instant.now());
+        onlinePayments.save(row);
+        return new Link(link.url());
+    }
+
     /** Stripe → Jynlo. Marks the place paid as soon as Stripe says the money arrived. Idempotent. */
     @Transactional
     public void handleWebhook(String payload, String signature) {
@@ -186,6 +230,10 @@ public class OnlinePaymentService {
         row.setPaidAt(now);
         if (paymentIntentId != null && !paymentIntentId.isBlank()) row.setPaymentIntentId(paymentIntentId);
         onlinePayments.save(row);
+        if (row.getGuestRequestId() != null) {
+            markGuest(row.getGuestRequestId(), now);
+            return;
+        }
         SessionParticipantPayment payment = participantPayments.findById(row.getParticipantId()).orElseGet(() -> {
             SessionParticipantPayment fresh = new SessionParticipantPayment();
             fresh.setParticipantId(row.getParticipantId());
@@ -203,6 +251,12 @@ public class OnlinePaymentService {
      */
     @Transactional
     public int refundPlayer(Long sessionId, String playerUsername, String username) {
+        if (playerUsername != null && playerUsername.startsWith("guest:")) {
+            long guestId;
+            try { guestId = Long.parseLong(playerUsername.substring(6)); }
+            catch (NumberFormatException e) { throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Jogador não encontrado"); }
+            return refundGuest(sessionId, guestId, username);
+        }
         Profile player = profiles.findUserByUsername(playerUsername)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Jogador não encontrado"));
         SessionParticipant participant = participants.findBySessionIdAndProfileId(sessionId, player.getId())
@@ -230,6 +284,25 @@ public class OnlinePaymentService {
             p.setConfirmedAt(null);
             participantPayments.save(p);
         });
+        return refunded;
+    }
+
+    @Transactional
+    public int refundGuest(Long sessionId, Long guestRequestId, String username) {
+        Session session = sessions.findById(sessionId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sessão não encontrada"));
+        if (session.getProfile() == null || username == null
+                || !session.getProfile().getUsername().equalsIgnoreCase(username)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Só o organizador pode devolver pagamentos.");
+        }
+        int refunded = 0;
+        for (SessionOnlinePayment row : onlinePayments.findByGuestRequestIdAndStatus(guestRequestId, SessionOnlinePayment.Status.PAID)) {
+            if (!sessionId.equals(row.getSessionId())) continue;
+            refund(row);
+            refunded++;
+        }
+        if (refunded == 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Este jogador não pagou na app.");
+        markGuest(guestRequestId, null);
         return refunded;
     }
 
@@ -264,6 +337,14 @@ public class OnlinePaymentService {
         onlinePayments.save(row);
     }
 
+    private void markGuest(Long guestRequestId, Instant paidAt) {
+        if (guestRequests == null) return;
+        guestRequests.findById(guestRequestId).ifPresent(g -> {
+            g.setPaidConfirmedAt(paidAt);
+            guestRequests.save(g);
+        });
+    }
+
     void markRefunded(String paymentIntentId, String stripeAccount) {
         onlinePayments.findFirstByPaymentIntentId(paymentIntentId).ifPresent(row -> {
             if (row.getStatus() == SessionOnlinePayment.Status.REFUNDED) return;
@@ -271,6 +352,7 @@ public class OnlinePaymentService {
             row.setStatus(SessionOnlinePayment.Status.REFUNDED);
             row.setRefundedAt(Instant.now());
             onlinePayments.save(row);
+            if (row.getGuestRequestId() != null) { markGuest(row.getGuestRequestId(), null); return; }
             participantPayments.findById(row.getParticipantId()).ifPresent(p -> {
                 p.setClaimedAt(null);
                 p.setConfirmedAt(null);
@@ -284,7 +366,17 @@ public class OnlinePaymentService {
     public java.util.Set<Long> paidOnline(Long sessionId) {
         java.util.Set<Long> ids = new java.util.HashSet<>();
         for (SessionOnlinePayment row : onlinePayments.findBySessionIdAndStatus(sessionId, SessionOnlinePayment.Status.PAID)) {
-            ids.add(row.getParticipantId());
+            if (row.getParticipantId() != null) ids.add(row.getParticipantId());
+        }
+        return ids;
+    }
+
+    /** Guest request ids whose place was paid inside the app. */
+    @Transactional(readOnly = true)
+    public java.util.Set<Long> guestsPaidOnline(Long sessionId) {
+        java.util.Set<Long> ids = new java.util.HashSet<>();
+        for (SessionOnlinePayment row : onlinePayments.findBySessionIdAndStatus(sessionId, SessionOnlinePayment.Status.PAID)) {
+            if (row.getGuestRequestId() != null) ids.add(row.getGuestRequestId());
         }
         return ids;
     }

@@ -151,4 +151,26 @@ class OnlinePaymentServiceTest {
         assertNull(payment.getConfirmedAt());
         assertNull(payment.getClaimedAt());
     }
+
+    @Test
+    void aGuestWhoPaysInTheAppIsMarkedPaidAndARefundUndoesIt() {
+        var guests = mock(com.example.desporto24.repository.session.SessionGuestRequestRepository.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "guestRequests", guests);
+        var guest = new com.example.desporto24.model.session.SessionGuestRequest();
+        when(guests.findById(77L)).thenReturn(Optional.of(guest));
+        SessionOnlinePayment row = pending();
+        row.setParticipantId(null);
+        row.setGuestRequestId(77L);
+        when(online.findById("cs_1")).thenReturn(Optional.of(row));
+
+        service.markPaid("cs_1", "acct_org", "pi_g");
+
+        assertNotNull(guest.getPaidConfirmedAt());
+        verify(participantPayments, never()).save(any());
+
+        when(online.findFirstByPaymentIntentId("pi_g")).thenReturn(Optional.of(row));
+        service.markRefunded("pi_g", "acct_org");
+        assertNull(guest.getPaidConfirmedAt());
+        assertEquals(SessionOnlinePayment.Status.REFUNDED, row.getStatus());
+    }
 }

@@ -20,8 +20,13 @@ public class SessionOnlinePayment {
     @Column(name = "session_id", nullable = false)
     private Long sessionId;
 
-    @Column(name = "participant_id", nullable = false)
+    /** The player with an account who paid; null when a guest (no account) paid. */
+    @Column(name = "participant_id")
     private Long participantId;
+
+    /** The guest (no account, WhatsApp link) who paid; null for players with an account. */
+    @Column(name = "guest_request_id")
+    private Long guestRequestId;
 
     @Column(name = "stripe_account_id", nullable = false, length = 64)
     private String stripeAccountId;
