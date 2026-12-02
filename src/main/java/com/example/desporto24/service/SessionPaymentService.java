@@ -398,8 +398,8 @@ public class SessionPaymentService {
                 payee(access.session()), payOpensAt(access.session()));
     }
 
-    /** Paying in the app opens after the game (about an hour after the start), so only people who played pay. */
-    public static final java.time.Duration PAY_AFTER_START = java.time.Duration.ofMinutes(60);
+    /** Paying in the app opens after the game (1h15 after the start), so only people who played pay. */
+    public static final java.time.Duration PAY_AFTER_START = java.time.Duration.ofMinutes(75);
 
     public static Instant payOpensAt(Session session) {
         return session == null || session.getGameDate() == null ? null

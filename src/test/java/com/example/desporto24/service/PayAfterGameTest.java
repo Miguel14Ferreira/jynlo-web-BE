@@ -10,13 +10,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PayAfterGameTest {
     @Test
-    void paymentInTheAppOpensAnHourAfterTheStart() {
+    void paymentInTheAppOpensAnHourAndAQuarterAfterTheStart() {
         Instant start = Instant.parse("2026-12-03T20:00:00Z");
         Session game = new Session();
         game.setGameDate(Date.from(start));
-        assertEquals(Instant.parse("2026-12-03T21:00:00Z"), SessionPaymentService.payOpensAt(game));
-        assertFalse(SessionPaymentService.payOpen(game, start.plusSeconds(30 * 60)));
-        assertTrue(SessionPaymentService.payOpen(game, start.plusSeconds(60 * 60)));
+        assertEquals(Instant.parse("2026-12-03T21:15:00Z"), SessionPaymentService.payOpensAt(game));
+        assertFalse(SessionPaymentService.payOpen(game, start.plusSeconds(70 * 60)));
+        assertTrue(SessionPaymentService.payOpen(game, start.plusSeconds(75 * 60)));
         assertTrue(SessionPaymentService.payOpen(new Session(), start), "No date: never blocked");
     }
 }
