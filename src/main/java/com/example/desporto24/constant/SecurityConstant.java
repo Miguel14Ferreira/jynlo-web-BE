@@ -34,6 +34,7 @@ public final class SecurityConstant {
             "/api/public/sessions/*/teams",
             // Link-preview page for chat and social crawlers; same data as public-preview.
             "/api/share/sessions/*",
+            "/api/share/sessions/*/image.png",
             "/api/public/sitemap.xml",
             "/api/public/venues/prerender",
             "/api/share/communities/*",

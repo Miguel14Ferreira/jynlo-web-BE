@@ -6,6 +6,7 @@ import com.example.desporto24.model.community.Community;
 import com.example.desporto24.model.dto.session.SessionPublicPreviewResponse;
 import com.example.desporto24.repository.community.CommunityRepository;
 import com.example.desporto24.service.interfaces.SessionService;
+import com.example.desporto24.service.share.ShareImageRenderer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
@@ -72,12 +73,44 @@ public class SessionShareController {
     @GetMapping(value = "/sessions/{id}", produces = MediaType.TEXT_HTML_VALUE)
     public ResponseEntity<String> session(@PathVariable Long id) {
         Card card;
+        String image = null;
         try {
-            card = cardFor(sessionService.publicPreview(id));
+            SessionPublicPreviewResponse preview = sessionService.publicPreview(id);
+            card = cardFor(preview);
+            // The version changes when spots fill up or the game ends, so apps that cache pictures
+            // by address fetch the new one.
+            image = apiUrl + "/api/share/sessions/" + id + "/image.png?v=" + imageVersion(preview);
         } catch (SessionNotFound notPreviewable) {
             card = new Card(GENERIC_TITLE, GENERIC_DESCRIPTION);
         }
-        return html(siteUrl + "/sessions/" + id, apiUrl + "/api/share/sessions/" + id, card, null);
+        return html(siteUrl + "/sessions/" + id, apiUrl + "/api/share/sessions/" + id, card, image, image != null);
+    }
+
+    /**
+     * The game's preview picture: sport, day and time, city and free spots. Anything that cannot be
+     * previewed (private, members-only, missing) gets the same generic picture, so the answer never
+     * reveals whether such a game exists.
+     */
+    @GetMapping(value = "/sessions/{id}/image.png", produces = MediaType.IMAGE_PNG_VALUE)
+    public ResponseEntity<byte[]> sessionImage(@PathVariable Long id) {
+        byte[] png;
+        try {
+            png = ShareImageRenderer.session(sessionService.publicPreview(id));
+        } catch (SessionNotFound notPreviewable) {
+            png = ShareImageRenderer.generic();
+        }
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.maxAge(Duration.ofMinutes(10)).cachePublic())
+                .header("X-Robots-Tag", "noindex")
+                .contentType(MediaType.IMAGE_PNG)
+                .body(png);
+    }
+
+    static String imageVersion(SessionPublicPreviewResponse preview) {
+        return (preview.participantCount() == null ? "x" : preview.participantCount().toString())
+                + "-" + (preview.maxParticipants() == null ? "x" : preview.maxParticipants().toString())
+                + "-" + (preview.status() == null ? "x" : preview.status().name().toLowerCase(Locale.ROOT))
+                + "-" + (preview.gameDate() == null ? "x" : Long.toString(preview.gameDate().getEpochSecond(), 36));
     }
 
     /**
@@ -90,7 +123,7 @@ public class SessionShareController {
         Community community = communities == null ? null : communities.findWithSportsById(id).orElse(null);
         Card card = community == null ? new Card(GENERIC_TITLE, GENERIC_DESCRIPTION) : cardFor(community);
         String image = community == null ? null : mediaUrl(community.getPhotoUrl());
-        return html(siteUrl + "/menu/communities/" + id, apiUrl + "/api/share/communities/" + id, card, image);
+        return html(siteUrl + "/menu/communities/" + id, apiUrl + "/api/share/communities/" + id, card, image, false);
     }
 
     /**
@@ -102,18 +135,18 @@ public class SessionShareController {
     public ResponseEntity<String> profile(@PathVariable String username) {
         String handle = username == null ? "" : username.trim();
         if (!USERNAME.matcher(handle).matches()) {
-            return html(siteUrl + "/", null, new Card(GENERIC_TITLE, GENERIC_DESCRIPTION), null);
+            return html(siteUrl + "/", null, new Card(GENERIC_TITLE, GENERIC_DESCRIPTION), null, false);
         }
         Card card = new Card("@" + handle + " na Jynlo",
                 "Vê o perfil de @" + handle + " e combina um jogo na Jynlo.");
-        return html(siteUrl + "/menu/profiles/" + handle, apiUrl + "/api/share/profiles/" + handle, card, null);
+        return html(siteUrl + "/menu/profiles/" + handle, apiUrl + "/api/share/profiles/" + handle, card, null, false);
     }
 
-    private ResponseEntity<String> html(String url, String shareUrl, Card card, String image) {
+    private ResponseEntity<String> html(String url, String shareUrl, Card card, String image, boolean knownSize) {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.maxAge(Duration.ofMinutes(5)).cachePublic())
                 .header("X-Robots-Tag", "noindex")
-                .body(page(url, shareUrl, card, image));
+                .body(page(url, shareUrl, card, image, knownSize));
     }
 
     private static Card cardFor(Community community) {
@@ -175,14 +208,14 @@ public class SessionShareController {
      * would otherwise re-read the site's generic page). People are sent straight on to the site, where the
      * app takes over through its universal/app links when it is installed.
      */
-    private String page(String url, String shareUrl, Card card, String customImage) {
+    private String page(String url, String shareUrl, Card card, String customImage, boolean knownSize) {
         String title = escape(card.title());
         String description = escape(card.description());
         String canonical = escape(url);
         String ogUrl = escape(shareUrl == null ? url : shareUrl);
         String image = escape(customImage == null ? siteUrl + "/assets/og-default.png" : customImage);
-        // The default image's size is known; a community photo's is not, so it is not declared.
-        String imageMeta = customImage == null
+        // The default and game pictures are 1200x630; a community photo's size is not known, so it is not declared.
+        String imageMeta = customImage == null || knownSize
                 ? "<meta property=\"og:image:type\" content=\"image/png\">\n<meta property=\"og:image:width\" content=\"1200\">\n<meta property=\"og:image:height\" content=\"630\">"
                 : "";
         return """

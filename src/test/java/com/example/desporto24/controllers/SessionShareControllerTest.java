@@ -125,8 +125,25 @@ class SessionShareControllerTest {
         assertTrue(body.contains("1 vaga livre. Junta-te a este jogo na Jynlo."));
         assertTrue(body.contains("og:url\" content=\"https://api.d24sports.com/api/share/sessions/7\""));
         assertTrue(body.contains("rel=\"canonical\" href=\"https://d24sports.com/sessions/7\""));
-        assertTrue(body.contains("og:image\" content=\"https://d24sports.com/assets/og-default.png\""));
+        // The game's own picture, versioned by spots and status so cached previews refresh.
+        assertTrue(body.contains("og:image\" content=\"https://api.d24sports.com/api/share/sessions/7/image.png?v=3-4-open-"));
+        assertTrue(body.contains("og:image:width\" content=\"1200\""));
         assertEquals("noindex", response.getHeaders().getFirst("X-Robots-Tag"));
+    }
+
+    @Test
+    void sessionImageIsAPngAndHiddenGamesGetTheGenericPicture() {
+        when(sessionService.publicPreview(7L)).thenReturn(preview("Padel", "Lisboa", 4, 3, SessionStatus.OPEN));
+        when(sessionService.publicPreview(99L)).thenThrow(new SessionNotFound("Session not found"));
+
+        ResponseEntity<byte[]> game = controller.sessionImage(7L);
+        ResponseEntity<byte[]> hidden = controller.sessionImage(99L);
+
+        assertEquals(200, game.getStatusCode().value());
+        assertEquals("image/png", game.getHeaders().getContentType().toString());
+        assertEquals((byte) 0x89, game.getBody()[0]);
+        assertEquals(200, hidden.getStatusCode().value());
+        assertTrue(java.util.Arrays.equals(com.example.desporto24.service.share.ShareImageRenderer.generic(), hidden.getBody()));
     }
 
     @Test
@@ -168,6 +185,7 @@ class SessionShareControllerTest {
         assertEquals(200, response.getStatusCode().value());
         assertTrue(response.getBody().contains("og:title\" content=\"Jynlo — Join the game.\""));
         assertFalse(response.getBody().contains("vaga"));
+        assertFalse(response.getBody().contains("image.png"));
     }
 
     @Test
