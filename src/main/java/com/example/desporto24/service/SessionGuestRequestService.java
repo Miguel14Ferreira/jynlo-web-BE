@@ -397,7 +397,8 @@ public class SessionGuestRequestService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sessão não encontrada"));
         var setup = paymentSetups == null ? null : paymentSetups.findById(sessionId).orElse(null);
         String method = setup == null ? null : setup.getMethod();
-        String phone = setup == null || !"MBWAY".equals(method) ? null : setup.getMbwayPhone();
+        String phone = setup == null || !"MBWAY".equals(method) || !SessionPaymentService.payOpen(session, Instant.now())
+                ? null : setup.getMbwayPhone();
         return new GuestPayment(session.getPriceAmount(), method, phone, request.getPaidConfirmedAt() != null,
                 SessionPaymentService.payOpensAt(session));
     }

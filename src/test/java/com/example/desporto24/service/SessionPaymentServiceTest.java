@@ -75,6 +75,16 @@ class SessionPaymentServiceTest {
     }
 
     @Test
+    void beforeTheGameEndsPlayersDoNotSeeTheNumberOrClaimPayment() {
+        service.setMethod(7L, "ana", "MBWAY", "+351 912 345 678");
+        sessions.findById(7L).orElseThrow().setGameDate(new java.util.Date(System.currentTimeMillis() + 3_600_000L));
+        assertNull(service.get(7L, "rui").mbwayPhone(), "the number appears after the game");
+        assertNotNull(service.get(7L, "rui").payOpensAt());
+        assertEquals("912345678", service.get(7L, "ana").mbwayPhone(), "the organiser always sees it");
+        assertThrows(ResponseStatusException.class, () -> service.claim(7L, "rui", true));
+    }
+
+    @Test
     void organiserSetsMbwayAndOnlyPlayersSeeIt() {
         var view = service.setMethod(7L, "ana", "MBWAY", "+351 912 345 678");
         assertEquals("912345678", view.mbwayPhone());

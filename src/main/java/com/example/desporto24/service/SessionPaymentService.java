@@ -207,6 +207,9 @@ public class SessionPaymentService {
     public Payments claim(Long sessionId, String username, boolean paid) {
         Access access = access(sessionId, username);
         if (access.mine() == null) throw forbidden("Só os jogadores inscritos podem indicar o pagamento");
+        if (paid && !payOpen(access.session(), Instant.now())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Paga-se depois do jogo.");
+        }
         SessionParticipantPayment row = payments.findById(access.mine().getId()).orElseGet(() -> {
             SessionParticipantPayment fresh = new SessionParticipantPayment();
             fresh.setParticipantId(access.mine().getId());
@@ -375,7 +378,9 @@ public class SessionPaymentService {
                 .filter(p -> rows.containsKey(p.getId()) && rows.get(p.getId()).getConfirmedAt() != null).count()
                 + (int) guests.stream().filter(g -> g.getPaidConfirmedAt() != null).count();
         var setup = setups.findById(sessionId).orElse(null);
-        String phone = setup == null ? null : setup.getMbwayPhone();
+        // Players pay after the game: the MB WAY number appears then (the organiser always sees it).
+        String phone = setup == null || !(access.organiser() || payOpen(access.session(), Instant.now()))
+                ? null : setup.getMbwayPhone();
         Mine mine = null;
         if (access.mine() != null) {
             SessionParticipantPayment row = rows.get(access.mine().getId());
@@ -398,7 +403,7 @@ public class SessionPaymentService {
                 payee(access.session()), payOpensAt(access.session()));
     }
 
-    /** Paying in the app opens after the game (1h15 after the start), so only people who played pay. */
+    /** Players pay after the game (1h15 after the start), in the app or by MB WAY, so only people who played pay. */
     public static final java.time.Duration PAY_AFTER_START = java.time.Duration.ofMinutes(75);
 
     public static Instant payOpensAt(Session session) {
