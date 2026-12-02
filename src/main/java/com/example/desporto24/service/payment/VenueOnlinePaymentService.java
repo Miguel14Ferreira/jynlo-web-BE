@@ -128,7 +128,9 @@ public class VenueOnlinePaymentService {
     }
 
     /** Webhook: true when the checkout belonged to a booking (paid or already handled). */
-    boolean markPaid(String checkoutSessionId, String stripeAccount) {
+    boolean markPaid(String checkoutSessionId, String stripeAccount) { return markPaid(checkoutSessionId, stripeAccount, null); }
+
+    boolean markPaid(String checkoutSessionId, String stripeAccount, String paymentIntentId) {
         VenueOnlinePayment row = payments.findById(checkoutSessionId).orElse(null);
         if (row == null) return false;
         if (row.getStatus() == VenueOnlinePayment.Status.PAID) return true;
@@ -136,6 +138,7 @@ public class VenueOnlinePaymentService {
         Instant now = Instant.now();
         row.setStatus(VenueOnlinePayment.Status.PAID);
         row.setPaidAt(now);
+        if (paymentIntentId != null && !paymentIntentId.isBlank()) row.setPaymentIntentId(paymentIntentId);
         payments.save(row);
         bookings.findById(row.getBookingId()).ifPresent(b -> {
             if (b.getPaidClaimedAt() == null) b.setPaidClaimedAt(now);
@@ -143,6 +146,47 @@ public class VenueOnlinePaymentService {
             bookings.save(b);
         });
         return true;
+    }
+
+    /** True when the PaymentIntent belongs to a court booking (handled here), false to let games try. */
+    boolean markRefunded(String paymentIntentId, String stripeAccount) {
+        VenueOnlinePayment row = payments.findFirstByPaymentIntentId(paymentIntentId).orElse(null);
+        if (row == null) return false;
+        if (row.getStatus() == VenueOnlinePayment.Status.REFUNDED) return true;
+        if (stripeAccount != null && !stripeAccount.equals(row.getStripeAccountId())) return true;
+        row.setStatus(VenueOnlinePayment.Status.REFUNDED);
+        row.setRefundedAt(Instant.now());
+        payments.save(row);
+        bookings.findById(row.getBookingId()).ifPresent(b -> {
+            b.setPaidClaimedAt(null);
+            b.setPaidConfirmedAt(null);
+            bookings.save(b);
+        });
+        return true;
+    }
+
+    /**
+     * Gives back what was paid in the app for a court booking. Called when the venue declines it, and by the
+     * venue's managers from the booking (the caller checks who may do it). Returns how many payments went back.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public int refundBooking(Long bookingId) {
+        if (!stripe.enabled()) return 0;
+        int refunded = 0;
+        for (VenueOnlinePayment row : payments.findByBookingIdAndStatus(bookingId, VenueOnlinePayment.Status.PAID)) {
+            if (row.getPaymentIntentId() == null || row.getPaymentIntentId().isBlank()) continue;
+            stripe.refund(row.getStripeAccountId(), row.getPaymentIntentId(), "jynlo-refund-" + row.getCheckoutSessionId());
+            row.setStatus(VenueOnlinePayment.Status.REFUNDED);
+            row.setRefundedAt(Instant.now());
+            payments.save(row);
+            refunded++;
+        }
+        if (refunded > 0) bookings.findById(bookingId).ifPresent(b -> {
+            b.setPaidClaimedAt(null);
+            b.setPaidConfirmedAt(null);
+            bookings.save(b);
+        });
+        return refunded;
     }
 
     void accountUpdated(String stripeAccountId, boolean chargesEnabled) {

@@ -81,4 +81,74 @@ class OnlinePaymentServiceTest {
         assertEquals(350, OnlinePaymentService.cents(new BigDecimal("3.5")));
         assertEquals(0, OnlinePaymentService.cents(null));
     }
+
+    private SessionOnlinePayment paid(String checkout, Long participant, String intent) {
+        SessionOnlinePayment row = pending();
+        row.setCheckoutSessionId(checkout);
+        row.setSessionId(5L);
+        row.setParticipantId(participant);
+        row.setStatus(SessionOnlinePayment.Status.PAID);
+        row.setPaymentIntentId(intent);
+        return row;
+    }
+
+    @Test
+    void theCheckoutKeepsThePaymentIntentSoItCanBeRefunded() {
+        SessionOnlinePayment row = pending();
+        when(online.findById("cs_1")).thenReturn(Optional.of(row));
+        service.markPaid("cs_1", "acct_org", "pi_1");
+        assertEquals("pi_1", row.getPaymentIntentId());
+    }
+
+    @Test
+    void cancellingAGameRefundsEveryInAppPaymentOnTheOrganisersAccount() {
+        when(stripe.enabled()).thenReturn(true);
+        SessionOnlinePayment a = paid("cs_a", 1L, "pi_a"), b = paid("cs_b", 2L, "pi_b");
+        when(online.findBySessionIdAndStatus(5L, SessionOnlinePayment.Status.PAID)).thenReturn(java.util.List.of(a, b));
+
+        assertEquals(2, service.refundCancelledSession(5L));
+
+        verify(stripe).refund("acct_org", "pi_a", "jynlo-refund-cs_a");
+        verify(stripe).refund("acct_org", "pi_b", "jynlo-refund-cs_b");
+        assertEquals(SessionOnlinePayment.Status.REFUNDED, a.getStatus());
+        assertNotNull(b.getRefundedAt());
+    }
+
+    @Test
+    void oneFailedRefundDoesNotStopTheOthers() {
+        when(stripe.enabled()).thenReturn(true);
+        SessionOnlinePayment a = paid("cs_a", 1L, "pi_a"), b = paid("cs_b", 2L, "pi_b");
+        when(online.findBySessionIdAndStatus(5L, SessionOnlinePayment.Status.PAID)).thenReturn(java.util.List.of(a, b));
+        doThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY))
+                .when(stripe).refund("acct_org", "pi_a", "jynlo-refund-cs_a");
+
+        assertEquals(1, service.refundCancelledSession(5L));
+
+        assertEquals(SessionOnlinePayment.Status.PAID, a.getStatus());
+        assertEquals(SessionOnlinePayment.Status.REFUNDED, b.getStatus());
+    }
+
+    @Test
+    void withoutStripeKeysNothingIsRefunded() {
+        when(stripe.enabled()).thenReturn(false);
+        assertEquals(0, service.refundCancelledSession(5L));
+        verify(stripe, never()).refund(any(), any(), any());
+    }
+
+    @Test
+    void aRefundMadeInStripeMarksThePlaceUnpaidAgain() {
+        SessionOnlinePayment row = paid("cs_a", 42L, "pi_a");
+        when(online.findFirstByPaymentIntentId("pi_a")).thenReturn(Optional.of(row));
+        SessionParticipantPayment payment = new SessionParticipantPayment();
+        payment.setParticipantId(42L);
+        payment.setClaimedAt(java.time.Instant.now());
+        payment.setConfirmedAt(java.time.Instant.now());
+        when(participantPayments.findById(42L)).thenReturn(Optional.of(payment));
+
+        service.markRefunded("pi_a", "acct_org");
+
+        assertEquals(SessionOnlinePayment.Status.REFUNDED, row.getStatus());
+        assertNull(payment.getConfirmedAt());
+        assertNull(payment.getClaimedAt());
+    }
 }

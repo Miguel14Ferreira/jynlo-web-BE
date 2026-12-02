@@ -120,6 +120,12 @@ public class VenueBookingController {
         return service.markPaid(id, auth.getName(), body == null || body.paid() == null || body.paid());
     }
 
+    /** Venue managers: refund what was paid in the app for this booking. */
+    @PostMapping("/venue-bookings/{id}/refund")
+    public BookingView refund(@PathVariable Long id, Authentication auth) {
+        return service.refund(id, auth.getName());
+    }
+
     @PostMapping("/venue-bookings/{id}/payment-received")
     public BookingView confirmPaid(@PathVariable Long id, @RequestBody(required = false) PaidBody body, Authentication auth) {
         return service.confirmPaid(id, auth.getName(), body == null || body.paid() == null || body.paid());

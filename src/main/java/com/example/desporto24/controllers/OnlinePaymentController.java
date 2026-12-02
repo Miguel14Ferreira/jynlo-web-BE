@@ -29,6 +29,16 @@ public class OnlinePaymentController {
         return service.checkout(id, auth.getName());
     }
 
+    /** Organiser: refund one player's in-app payment. */
+    public record RefundRequest(String username) {}
+
+    @PostMapping("/api/sessions/{id}/payments/refund")
+    public java.util.Map<String, Integer> refund(@PathVariable Long id, @RequestBody RefundRequest body, Authentication auth) {
+        if (body == null || body.username() == null || body.username().isBlank())
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Indica o jogador");
+        return java.util.Map.of("refunded", service.refundPlayer(id, body.username().strip(), auth.getName()));
+    }
+
     /** Called by Stripe; trusted only through the signature check. */
     @PostMapping("/api/payments/online/stripe-webhook")
     public ResponseEntity<Void> webhook(@RequestBody String payload,

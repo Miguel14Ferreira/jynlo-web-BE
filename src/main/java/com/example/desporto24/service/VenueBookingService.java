@@ -583,6 +583,28 @@ public class VenueBookingService {
                 .stream().map(this::bookingView).toList();
     }
 
+    /** Venue managers: give back what the player paid in the app for this booking. */
+    @Transactional
+    public BookingView refund(Long bookingId, String username) {
+        VenueBookingRequest b = booking(bookingId);
+        requireManager(b.getVenueId(), username);
+        if (onlinePayments == null || onlinePayments.refundBooking(b.getId()) == 0) {
+            throw conflict("Esta reserva não tem pagamentos na app para devolver.");
+        }
+        notify(b.getRequesterUsername(), b.getVenueId(), "Pagamento devolvido",
+                "O pagamento da reserva de " + when(b.getStartAt()) + " foi devolvido.");
+        return bookingView(booking(bookingId));
+    }
+
+    private void refundAfterCommit(Long bookingId) {
+        var payments = onlinePayments;
+        if (payments == null || bookingId == null) return;
+        com.example.desporto24.service.payment.AfterCommit.run(() -> {
+            try { payments.refundBooking(bookingId); }
+            catch (RuntimeException ignored) { /* the venue can still refund from the booking */ }
+        });
+    }
+
     @Transactional
     public BookingView cancel(Long bookingId, String username) {
         VenueBookingRequest b = booking(bookingId);
@@ -622,6 +644,7 @@ public class VenueBookingService {
         b.setDecidedAt(Instant.now());
         bookings.save(b);
         if (confirm) markSessionCourt(b.getSessionId(), true);
+        else refundAfterCommit(b.getId());
         String venueName = venues.findById(b.getVenueId()).map(Venue::getName).orElse("o recinto");
         notify(b.getRequesterUsername(), b.getVenueId(),
                 confirm ? "Reserva confirmada" : "Reserva recusada",

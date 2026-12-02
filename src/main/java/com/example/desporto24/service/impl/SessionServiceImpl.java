@@ -84,7 +84,12 @@ public class SessionServiceImpl implements SessionService {
     private com.example.desporto24.repository.community.CommunityHistoricalPlayerLinkRepository participantHistoricalLinks;
 
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SessionServiceImpl.class);
     private final SessionRepository sessionRepository;
+    /** In-app payments go back to the players when the game is cancelled. Lazy: payments depend on sessions. */
+    @Autowired(required = false)
+    @org.springframework.context.annotation.Lazy
+    private com.example.desporto24.service.payment.OnlinePaymentService onlinePayments;
     private final ProfileRepository profileRepository;
     private final CommunityRepository communityRepository;
     private final CommunityMemberRepository communityMemberRepository;
@@ -1474,6 +1479,7 @@ public class SessionServiceImpl implements SessionService {
         session.setUpdatedAt(Instant.now());
         sessionRepository.save(session);
         sessionNotificationService.notifySessionCancelled(session);
+        refundAfterCancel(session.getId());
     }
 
     @Override
@@ -1551,6 +1557,7 @@ public class SessionServiceImpl implements SessionService {
         }
 
         sessionRepository.save(session);
+        if (type == SessionProblemType.NOT_OCCURRED) refundAfterCancel(session.getId());
     }
 
     @Override
@@ -1663,5 +1670,18 @@ public class SessionServiceImpl implements SessionService {
                 .toList();
 
         return new MySessionsResponse(created, joined, waitlisted);
+    }
+
+    /** Gives back in-app payments once the cancellation is saved; never blocks or undoes the cancellation. */
+    private void refundAfterCancel(Long sessionId) {
+        var payments = onlinePayments;
+        if (payments == null || sessionId == null) return;
+        com.example.desporto24.service.payment.AfterCommit.run(() -> {
+            try {
+                payments.refundCancelledSession(sessionId);
+            } catch (RuntimeException e) {
+                log.warn("Refunds for cancelled session {} failed: {}", sessionId, e.getMessage());
+            }
+        });
     }
 }

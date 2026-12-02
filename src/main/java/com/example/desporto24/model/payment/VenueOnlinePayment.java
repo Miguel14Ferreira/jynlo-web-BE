@@ -11,7 +11,7 @@ import java.time.Instant;
 @Table(name = "venue_online_payment")
 @Getter @Setter
 public class VenueOnlinePayment {
-    public enum Status { PENDING, PAID }
+    public enum Status { PENDING, PAID, REFUNDED }
 
     @Id
     @Column(name = "checkout_session_id", length = 128)
@@ -35,4 +35,11 @@ public class VenueOnlinePayment {
 
     @Column(name = "paid_at")
     private Instant paidAt;
+
+    /** Stripe's PaymentIntent, needed to refund. Set when the payment is confirmed. */
+    @Column(name = "payment_intent_id", length = 128)
+    private String paymentIntentId;
+
+    @Column(name = "refunded_at")
+    private Instant refundedAt;
 }

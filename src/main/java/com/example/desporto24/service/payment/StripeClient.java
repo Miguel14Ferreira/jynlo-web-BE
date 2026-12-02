@@ -91,6 +91,23 @@ public class StripeClient {
         return new CheckoutLink(node.path("id").asText(), node.path("url").asText());
     }
 
+    /**
+     * Full refund of a payment made on a connected account. The idempotency key makes a repeated call
+     * (retry, double click) return the same refund instead of refunding twice.
+     */
+    public void refund(String accountId, String paymentIntentId, String idempotencyKey) {
+        Map<String, String> form = new LinkedHashMap<>();
+        form.put("payment_intent", paymentIntentId);
+        String body = form.entrySet().stream()
+                .map(e -> URLEncoder.encode(e.getKey(), StandardCharsets.UTF_8) + "=" + URLEncoder.encode(e.getValue(), StandardCharsets.UTF_8))
+                .collect(Collectors.joining("&"));
+        HttpRequest.Builder request = base("/refunds").header("Content-Type", "application/x-www-form-urlencoded")
+                .header("Idempotency-Key", idempotencyKey)
+                .POST(HttpRequest.BodyPublishers.ofString(body));
+        if (accountId != null) request.header("Stripe-Account", accountId);
+        send(request.build());
+    }
+
     /** Checks the Stripe-Signature header and returns the parsed event, or throws 400. */
     public JsonNode verifiedEvent(String payload, String signatureHeader) {
         if (!enabled()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);

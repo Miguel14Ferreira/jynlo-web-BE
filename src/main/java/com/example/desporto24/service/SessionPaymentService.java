@@ -37,8 +37,13 @@ public class SessionPaymentService {
 
     public record Mine(Instant claimedAt, Instant confirmedAt) {}
     /** Players who confirmed through the WhatsApp link have no account: username is "guest:<id>". */
+    /** paidOnline: paid inside the app (Stripe), so the organiser can refund it from the list. */
     public record Player(String username, String profilePicUrl, Instant claimedAt, Instant confirmedAt,
-                         String displayName, boolean guest) {
+                         String displayName, boolean guest, boolean paidOnline) {
+        public Player(String username, String profilePicUrl, Instant claimedAt, Instant confirmedAt,
+                      String displayName, boolean guest) {
+            this(username, profilePicUrl, claimedAt, confirmedAt, displayName, guest, false);
+        }
         public Player(String username, String profilePicUrl, Instant claimedAt, Instant confirmedAt) {
             this(username, profilePicUrl, claimedAt, confirmedAt, username, false);
         }
@@ -370,10 +375,13 @@ public class SessionPaymentService {
             SessionParticipantPayment row = rows.get(access.mine().getId());
             mine = new Mine(row == null ? null : row.getClaimedAt(), row == null ? null : row.getConfirmedAt());
         }
+        java.util.Set<Long> paidOnline = access.organiser() && online != null
+                ? online.paidOnline(sessionId) : java.util.Set.of();
         List<Player> list = !access.organiser() ? List.of() : java.util.stream.Stream.concat(players.stream().map(p -> {
             SessionParticipantPayment row = rows.get(p.getId());
             return new Player(p.getProfile().getUsername(), p.getProfile().getProfilePicUrl(),
-                    row == null ? null : row.getClaimedAt(), row == null ? null : row.getConfirmedAt());
+                    row == null ? null : row.getClaimedAt(), row == null ? null : row.getConfirmedAt(),
+                    p.getProfile().getUsername(), false, paidOnline.contains(p.getId()));
         }), guests.stream().map(g -> new Player("guest:" + g.getId(), null, null, g.getPaidConfirmedAt(),
                 g.getDisplayName(), true))).toList();
         return new Payments(access.session().getPriceAmount(), access.organiser(),

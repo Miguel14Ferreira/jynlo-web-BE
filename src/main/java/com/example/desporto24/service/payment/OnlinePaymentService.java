@@ -34,6 +34,7 @@ import java.util.Map;
  */
 @Service
 public class OnlinePaymentService {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(OnlinePaymentService.class);
     public record Status(boolean available, boolean connected, boolean chargesEnabled) {}
     public record Link(String url) {}
 
@@ -149,7 +150,16 @@ public class OnlinePaymentService {
                 if (!"paid".equals(object.path("payment_status").asText())) return;
                 String checkoutId = object.path("id").asText();
                 String account = event.path("account").asText(null);
-                if (!venuePayments.markPaid(checkoutId, account)) markPaid(checkoutId, account);
+                String intent = object.path("payment_intent").asText(null);
+                if (!venuePayments.markPaid(checkoutId, account, intent)) markPaid(checkoutId, account, intent);
+            }
+            // A refund made in Stripe itself (dashboard) is reflected here too, but only when fully refunded.
+            case "charge.refunded" -> {
+                if (!object.path("refunded").asBoolean(false)) return;
+                String intent = object.path("payment_intent").asText(null);
+                String account = event.path("account").asText(null);
+                if (intent == null || intent.isBlank()) return;
+                if (!venuePayments.markRefunded(intent, account)) markRefunded(intent, account);
             }
             case "account.updated" -> {
                 boolean enabled = object.path("charges_enabled").asBoolean(false);
@@ -164,7 +174,9 @@ public class OnlinePaymentService {
         }
     }
 
-    void markPaid(String checkoutSessionId, String stripeAccount) {
+    void markPaid(String checkoutSessionId, String stripeAccount) { markPaid(checkoutSessionId, stripeAccount, null); }
+
+    void markPaid(String checkoutSessionId, String stripeAccount, String paymentIntentId) {
         SessionOnlinePayment row = onlinePayments.findById(checkoutSessionId).orElse(null);
         if (row == null || row.getStatus() == SessionOnlinePayment.Status.PAID) return;
         // The event must come from the same organiser account the payment was created on.
@@ -172,6 +184,7 @@ public class OnlinePaymentService {
         Instant now = Instant.now();
         row.setStatus(SessionOnlinePayment.Status.PAID);
         row.setPaidAt(now);
+        if (paymentIntentId != null && !paymentIntentId.isBlank()) row.setPaymentIntentId(paymentIntentId);
         onlinePayments.save(row);
         SessionParticipantPayment payment = participantPayments.findById(row.getParticipantId()).orElseGet(() -> {
             SessionParticipantPayment fresh = new SessionParticipantPayment();
@@ -181,6 +194,99 @@ public class OnlinePaymentService {
         if (payment.getClaimedAt() == null) payment.setClaimedAt(now);
         if (payment.getConfirmedAt() == null) payment.setConfirmedAt(now);
         participantPayments.save(payment);
+    }
+
+    /**
+     * Organiser: gives back one player's in-app payment (they left, or the organiser agreed). The player's
+     * place is marked unpaid again. Payments made by MB WAY to the organiser's phone or in person are not
+     * touched: those are settled between people.
+     */
+    @Transactional
+    public int refundPlayer(Long sessionId, String playerUsername, String username) {
+        Profile player = profiles.findUserByUsername(playerUsername)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Jogador não encontrado"));
+        SessionParticipant participant = participants.findBySessionIdAndProfileId(sessionId, player.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Este jogador não está neste jogo."));
+        return refundParticipant(sessionId, participant.getId(), username);
+    }
+
+    @Transactional
+    public int refundParticipant(Long sessionId, Long participantId, String username) {
+        Session session = sessions.findById(sessionId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sessão não encontrada"));
+        if (session.getProfile() == null || username == null
+                || !session.getProfile().getUsername().equalsIgnoreCase(username)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Só o organizador pode devolver pagamentos.");
+        }
+        int refunded = 0;
+        for (SessionOnlinePayment row : onlinePayments.findByParticipantIdAndStatus(participantId, SessionOnlinePayment.Status.PAID)) {
+            if (!sessionId.equals(row.getSessionId())) continue;
+            refund(row);
+            refunded++;
+        }
+        if (refunded == 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Este jogador não pagou na app.");
+        participantPayments.findById(participantId).ifPresent(p -> {
+            p.setClaimedAt(null);
+            p.setConfirmedAt(null);
+            participantPayments.save(p);
+        });
+        return refunded;
+    }
+
+    /**
+     * The game was cancelled: every in-app payment goes back to the players. Best effort and after the
+     * cancellation is saved, so Stripe being slow or down never blocks cancelling; anything that fails stays
+     * paid and the organiser can refund it from the payments list.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public int refundCancelledSession(Long sessionId) {
+        if (!stripe.enabled()) return 0;
+        int refunded = 0;
+        for (SessionOnlinePayment row : onlinePayments.findBySessionIdAndStatus(sessionId, SessionOnlinePayment.Status.PAID)) {
+            try {
+                refund(row);
+                refunded++;
+            } catch (RuntimeException e) {
+                log.warn("Refund of {} for cancelled session {} failed: {}", row.getCheckoutSessionId(), sessionId, e.getMessage());
+            }
+        }
+        return refunded;
+    }
+
+    private void refund(SessionOnlinePayment row) {
+        if (row.getPaymentIntentId() == null || row.getPaymentIntentId().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Este pagamento tem de ser devolvido no painel do Stripe.");
+        }
+        stripe.refund(row.getStripeAccountId(), row.getPaymentIntentId(), "jynlo-refund-" + row.getCheckoutSessionId());
+        row.setStatus(SessionOnlinePayment.Status.REFUNDED);
+        row.setRefundedAt(Instant.now());
+        onlinePayments.save(row);
+    }
+
+    void markRefunded(String paymentIntentId, String stripeAccount) {
+        onlinePayments.findFirstByPaymentIntentId(paymentIntentId).ifPresent(row -> {
+            if (row.getStatus() == SessionOnlinePayment.Status.REFUNDED) return;
+            if (stripeAccount != null && !stripeAccount.equals(row.getStripeAccountId())) return;
+            row.setStatus(SessionOnlinePayment.Status.REFUNDED);
+            row.setRefundedAt(Instant.now());
+            onlinePayments.save(row);
+            participantPayments.findById(row.getParticipantId()).ifPresent(p -> {
+                p.setClaimedAt(null);
+                p.setConfirmedAt(null);
+                participantPayments.save(p);
+            });
+        });
+    }
+
+    /** Ids of the players whose place was paid inside the app (so the organiser can refund them). */
+    @Transactional(readOnly = true)
+    public java.util.Set<Long> paidOnline(Long sessionId) {
+        java.util.Set<Long> ids = new java.util.HashSet<>();
+        for (SessionOnlinePayment row : onlinePayments.findBySessionIdAndStatus(sessionId, SessionOnlinePayment.Status.PAID)) {
+            ids.add(row.getParticipantId());
+        }
+        return ids;
     }
 
     public boolean organiserCanReceive(String username) {
