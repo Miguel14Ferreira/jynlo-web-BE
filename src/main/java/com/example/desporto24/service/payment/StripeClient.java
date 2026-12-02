@@ -69,7 +69,7 @@ public class StripeClient {
     /** Stripe's own onboarding form for the merchant configuration. */
     public String onboardingLink(String accountId, String refreshUrl, String returnUrl) {
         Map<String, Object> onboarding = new LinkedHashMap<>();
-        onboarding.put("configurations", java.util.List.of("merchant"));
+        // The configurations to collect come from the account itself (merchant); this API version takes no list.
         onboarding.put("refresh_url", refreshUrl);
         onboarding.put("return_url", returnUrl);
         Map<String, Object> body = new LinkedHashMap<>();
