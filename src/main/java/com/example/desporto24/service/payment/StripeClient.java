@@ -24,13 +24,18 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * The few Stripe calls Jynlo needs, over plain HTTPS. Standard connected accounts: each organiser has their
- * own Stripe account, pays Stripe's fees and receives the money directly; Jynlo never holds it.
+ * The few Stripe calls Jynlo needs, over plain HTTPS. Connected accounts (Accounts v2, merchant configuration,
+ * full Stripe Dashboard): each organiser or venue has their own Stripe account, Stripe collects its fees from
+ * them and they receive the money directly through direct charges; Jynlo never holds it.
  * Disabled (and every payment UI hidden) until STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET are set.
  */
 @Component
 public class StripeClient {
     static final String API = "https://api.stripe.com/v1";
+    static final String API_V2 = "https://api.stripe.com/v2";
+    /** Accounts v2 needs an explicit version; this is the account's default version. */
+    static final String V2_VERSION = "2026-11-18.endive";
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(StripeClient.class);
     static final long WEBHOOK_TOLERANCE_SECONDS = 300;
 
     public record CheckoutLink(String id, String url) {}
@@ -48,25 +53,37 @@ public class StripeClient {
 
     public boolean enabled() { return !secretKey.isEmpty() && !webhookSecret.isEmpty(); }
 
+    /** A connected account (Accounts v2) that accepts card payments and has its own full Stripe Dashboard. */
     public String createAccount(String email) {
-        Map<String, String> form = new LinkedHashMap<>();
-        form.put("type", "standard");
-        form.put("country", "PT");
-        if (email != null && !email.isBlank()) form.put("email", email.strip());
-        return post("/accounts", form, null).path("id").asText();
+        Map<String, Object> body = new LinkedHashMap<>();
+        if (email != null && !email.isBlank()) body.put("contact_email", email.strip());
+        body.put("identity", Map.of("country", "PT"));
+        body.put("dashboard", "full");
+        body.put("configuration", Map.of("merchant", Map.of("capabilities",
+                Map.of("card_payments", Map.of("requested", true)))));
+        body.put("defaults", Map.of("currency", "eur",
+                "responsibilities", Map.of("fees_collector", "stripe", "losses_collector", "stripe")));
+        return postV2("/core/accounts", body).path("id").asText();
     }
 
+    /** Stripe's own onboarding form for the merchant configuration. */
     public String onboardingLink(String accountId, String refreshUrl, String returnUrl) {
-        Map<String, String> form = new LinkedHashMap<>();
-        form.put("account", accountId);
-        form.put("type", "account_onboarding");
-        form.put("refresh_url", refreshUrl);
-        form.put("return_url", returnUrl);
-        return post("/account_links", form, null).path("url").asText();
+        Map<String, Object> onboarding = new LinkedHashMap<>();
+        onboarding.put("configurations", java.util.List.of("merchant"));
+        onboarding.put("refresh_url", refreshUrl);
+        onboarding.put("return_url", returnUrl);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("account", accountId);
+        body.put("use_case", Map.of("type", "account_onboarding", "account_onboarding", onboarding));
+        return postV2("/core/account_links", body).path("url").asText();
     }
 
+    /** True once the account's card payments capability is active (v2 replaces charges_enabled). */
     public boolean chargesEnabled(String accountId) {
-        return get("/accounts/" + URLEncoder.encode(accountId, StandardCharsets.UTF_8)).path("charges_enabled").asBoolean(false);
+        JsonNode account = sendWithVersion(baseV2("/core/accounts/" + URLEncoder.encode(accountId, StandardCharsets.UTF_8)
+                + "?include=configuration.merchant").GET().build());
+        return "active".equals(account.path("configuration").path("merchant").path("capabilities")
+                .path("card_payments").path("status").asText());
     }
 
     /** Stripe-hosted page on the organiser's account, with MB WAY and card. */
@@ -87,7 +104,16 @@ public class StripeClient {
             form.put("metadata[" + k + "]", v);
             form.put("payment_intent_data[metadata][" + k + "]", v);
         });
-        JsonNode node = post("/checkout/sessions", form, accountId);
+        JsonNode node;
+        try {
+            node = post("/checkout/sessions", form, accountId);
+        } catch (ResponseStatusException e) {
+            // An account that has not turned on MB WAY yet can still be paid by card.
+            form.remove("payment_method_types[0]");
+            form.put("payment_method_types[0]", "card");
+            form.remove("payment_method_types[1]");
+            node = post("/checkout/sessions", form, accountId);
+        }
         return new CheckoutLink(node.path("id").asText(), node.path("url").asText());
     }
 
@@ -161,6 +187,25 @@ public class StripeClient {
         return send(request.build());
     }
 
+    private JsonNode postV2(String path, Map<String, Object> body) {
+        try {
+            return sendWithVersion(baseV2(path).header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build());
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private HttpRequest.Builder baseV2(String path) {
+        if (!enabled()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Os pagamentos na app ainda não estão ativos.");
+        return HttpRequest.newBuilder(URI.create(API_V2 + path))
+                .timeout(Duration.ofSeconds(20))
+                .header("Authorization", "Bearer " + secretKey)
+                .header("Stripe-Version", V2_VERSION);
+    }
+
+    private JsonNode sendWithVersion(HttpRequest request) { return send(request); }
+
     private JsonNode get(String path) {
         return send(base(path).GET().build());
     }
@@ -177,6 +222,9 @@ public class StripeClient {
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
             JsonNode node = json.readTree(response.body());
             if (response.statusCode() >= 300) {
+                // Stripe's own explanation (never contains our keys) so problems can be fixed from the logs.
+                log.warn("Stripe {} {} -> {}: {}", request.method(), request.uri().getPath(), response.statusCode(),
+                        node.path("error").path("message").asText(node.path("error").path("code").asText("")));
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "O serviço de pagamentos não respondeu como esperado. Tenta daqui a pouco.");
             }
             return node;
