@@ -31,6 +31,14 @@ public class SessionViewMapper {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.desporto24.repository.session.SessionGuestRequestRepository guestRequests;
 
+    /** Optional so tests can build the mapper without them: ranked teams need a table to balance from. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.repository.community.CommunitySeasonRepository seasons;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.repository.community.CommunityRoundEntryRepository roundEntries;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.repository.community.CommunityStandingsArchiveRepository standingsArchives;
+
     /** Optional so tests can build the mapper without payments. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.desporto24.repository.session.SessionPaymentSetupRepository paymentSetups;
@@ -187,11 +195,12 @@ public class SessionViewMapper {
                         ? com.example.desporto24.enumeration.RegistrationOpeningMode.IMMEDIATE
                         : session.getRegistrationOpeningMode(),
                 session.getRegistrationOpensAt(),
-                TeamBalancingSportPolicy.isEligible(session)
+                (TeamBalancingSportPolicy.isEligible(session)
                         || (guestRequests != null && session.getId() != null
                         && TeamBalancingSportPolicy.isEligibleWithGuests(session, (int) guestRequests
                         .countBySessionIdAndStatus(session.getId(),
-                                com.example.desporto24.model.session.SessionGuestRequest.State.APPROVED))),
+                                com.example.desporto24.model.session.SessionGuestRequest.State.APPROVED))))
+                        && hasRankingData(session),
                 session.getPlayFormat(),
                 // This may specify an entry gate, so keep it private just like
                 // the precise street and nested venue GPS coordinates.
@@ -218,5 +227,24 @@ public class SessionViewMapper {
         return paymentSetups.findById(session.getId())
                 .map(com.example.desporto24.model.session.SessionPaymentSetup::getMethod)
                 .orElse(null);
+    }
+
+    /**
+     * Balanced and "best vs the rest" teams need results to rank players: the active season's rounds
+     * or an imported table, the same sources the team suggestion uses. Without either, only random and
+     * manual teams are offered instead of options that would fail.
+     */
+    boolean hasRankingData(Session session) {
+        var community = TeamBalancingSportPolicy.rankingCommunity(session);
+        if (community == null || community.getId() == null) return false;
+        if (seasons == null || roundEntries == null || standingsArchives == null) return true;
+        Long communityId = community.getId();
+        boolean seasonResults = seasons.findByCommunityIdAndActiveTrueOrderByCreatedAtDesc(communityId).stream()
+                .filter(season -> season.getSport() == null || season.getSport().equalsIgnoreCase(session.getSport()))
+                .findFirst()
+                .map(season -> roundEntries.existsByRoundSeasonId(season.getId()))
+                .orElse(false);
+        return seasonResults || standingsArchives
+                .findFirstByCommunityIdAndEntryTypeOrderByCreatedAtDescIdDesc(communityId, "INDIVIDUAL").isPresent();
     }
 }

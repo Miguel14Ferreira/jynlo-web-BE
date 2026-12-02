@@ -35,5 +35,6 @@ public interface CommunityRoundEntryRepository extends JpaRepository<CommunityRo
             @Param("communityId") Long communityId, @Param("seasonId") Long seasonId);
 
     boolean existsByRoundCommunityId(Long communityId);
+    boolean existsByRoundSeasonId(Long seasonId);
     boolean existsByCommunityPlayerId(Long playerId);
 }
