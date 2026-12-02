@@ -86,13 +86,13 @@ public class StripeClient {
                 .path("card_payments").path("status").asText());
     }
 
-    /** Stripe-hosted page on the organiser's account, with MB WAY and card. */
+    /** Stripe-hosted page on the organiser's account, with the payment methods they have turned on. */
     public CheckoutLink checkout(String accountId, int amountCents, String name, String successUrl, String cancelUrl,
                                  Map<String, String> metadata) {
         Map<String, String> form = new LinkedHashMap<>();
         form.put("mode", "payment");
-        form.put("payment_method_types[0]", "mb_way");
-        form.put("payment_method_types[1]", "card");
+        // Payment methods come from the connected account's own Dashboard settings (card, MB WAY when it is on):
+        // this API version no longer accepts payment_method_types on Checkout Sessions.
         form.put("line_items[0][quantity]", "1");
         form.put("line_items[0][price_data][currency]", "eur");
         form.put("line_items[0][price_data][unit_amount]", String.valueOf(amountCents));
@@ -104,16 +104,7 @@ public class StripeClient {
             form.put("metadata[" + k + "]", v);
             form.put("payment_intent_data[metadata][" + k + "]", v);
         });
-        JsonNode node;
-        try {
-            node = post("/checkout/sessions", form, accountId);
-        } catch (ResponseStatusException e) {
-            // An account that has not turned on MB WAY yet can still be paid by card.
-            form.remove("payment_method_types[0]");
-            form.put("payment_method_types[0]", "card");
-            form.remove("payment_method_types[1]");
-            node = post("/checkout/sessions", form, accountId);
-        }
+        JsonNode node = post("/checkout/sessions", form, accountId);
         return new CheckoutLink(node.path("id").asText(), node.path("url").asText());
     }
 
