@@ -132,4 +132,40 @@ class CommunityPlayerNameServiceTest {
         role(CommunityRole.OWNER);
         assertEquals(2, service.all(1L, "carlos").size());
     }
+
+    @Test
+    void memberWithoutATableNameChoosesOneAndItIsLinkedToTheirAccount() {
+        when(links.findByCommunityIdAndProfileIdAndStatus(1L, 10L, "ACCEPTED")).thenReturn(List.of());
+        when(players.save(any())).thenAnswer(i -> { CommunityPlayer p = i.getArgument(0); p.setId(200L); return p; });
+        when(links.findByCommunityIdAndPlayerId(1L, 200L)).thenReturn(Optional.empty());
+        when(links.save(any())).thenAnswer(i -> { CommunityHistoricalPlayerLink l = i.getArgument(0); l.setId(9L); return l; });
+
+        var result = service.setMine(1L, "carlos", " Miguel   F ");
+
+        assertEquals("Miguel F", result.name());
+        var link = ArgumentCaptor.forClass(CommunityHistoricalPlayerLink.class);
+        verify(links).save(link.capture());
+        assertEquals("ACCEPTED", link.getValue().getStatus());
+        assertSame(carlos, link.getValue().getProfile());
+        assertEquals("Miguel F", link.getValue().getPlayer().getDisplayName());
+        assertEquals("miguel f", link.getValue().getPlayer().getNormalizedName());
+    }
+
+    @Test
+    void chosenNameCannotTakeSomeoneElsesTableName() {
+        when(links.findByCommunityIdAndProfileIdAndStatus(1L, 10L, "ACCEPTED")).thenReturn(List.of());
+
+        var e = assertThrows(ResponseStatusException.class, () -> service.setMine(1L, "carlos", "estéves"));
+
+        assertEquals(409, e.getStatusCode().value());
+        verify(players, never()).save(any());
+    }
+
+    @Test
+    void memberWhoAlreadyHasANameRenamesIt() {
+        var result = service.setMine(1L, "carlos", "Carlos M");
+
+        assertEquals("Carlos M", result.name());
+        assertEquals("Carlos M", mestre.getDisplayName());
+    }
 }

@@ -28,6 +28,13 @@ public class CommunityPlayerNameController {
                 request == null || !Boolean.FALSE.equals(request.playersCanRename()));
     }
 
+    /** "O meu nome nesta comunidade": sets (or renames) the caller's own name in this community. */
+    @PutMapping("/mine")
+    public CommunityPlayerNameService.MyName setMine(@PathVariable Long communityId,
+                                                    @RequestBody RenameRequest request, Authentication auth) {
+        return service.setMine(communityId, auth.getName(), request == null ? null : request.name());
+    }
+
     @PutMapping("/{playerId}")
     public CommunityPlayerNameService.MyName rename(@PathVariable Long communityId, @PathVariable Long playerId,
                                                    @RequestBody RenameRequest request, Authentication auth) {

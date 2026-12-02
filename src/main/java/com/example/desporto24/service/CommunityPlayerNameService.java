@@ -5,6 +5,7 @@ import com.example.desporto24.model.Profile;
 import com.example.desporto24.model.community.Community;
 import com.example.desporto24.model.community.CommunityPlayer;
 import com.example.desporto24.model.community.CommunityPlayerRename;
+import com.example.desporto24.model.community.CommunityHistoricalPlayerLink;
 import com.example.desporto24.repository.ProfileRepository;
 import com.example.desporto24.repository.community.*;
 import lombok.RequiredArgsConstructor;
@@ -109,6 +110,51 @@ public class CommunityPlayerNameService {
         change.setChangedAt(Instant.now());
         renames.save(change);
         return new MyName(player.getId(), name, true, null);
+    }
+
+    /**
+     * "O meu nome nesta comunidade": a member without a table name (no Excel, no history yet) chooses how
+     * they appear in this community's games, teams and table. It becomes their own table player, linked to
+     * their account exactly like a claimed Excel name. A member who already has one renames it instead.
+     */
+    @Transactional
+    public MyName setMine(Long communityId, String username, String requested) {
+        Profile actor = actor(username);
+        role(communityId, actor); // members only
+        String name = clean(requested);
+        List<CommunityPlayer> owned = ownedPlayers(communityId, actor);
+        if (!owned.isEmpty()) return rename(communityId, owned.get(0).getId(), username, name);
+        Community community = community(communityId);
+        String key = accentless(name);
+        boolean taken = players.findByCommunityIdOrderByDisplayNameAsc(communityId).stream()
+                .anyMatch(p -> accentless(p.getDisplayName()).equals(key)
+                        && (p.getProfile() == null || !p.getProfile().getId().equals(actor.getId())));
+        if (taken)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Já existe um jogador com esse nome nesta comunidade. Se és tu, associa esse nome ao teu perfil.");
+        // An account may already have an empty table row (created for it, no games yet): reuse it.
+        CommunityPlayer player = players.findByCommunityIdAndProfileId(communityId, actor.getId()).orElse(null);
+        Instant now = Instant.now();
+        if (player == null) {
+            player = new CommunityPlayer();
+            player.setCommunity(community);
+            player.setProfile(actor);
+            player.setCreatedAt(now);
+        }
+        player.setDisplayName(name);
+        player.setNormalizedName(name.toLowerCase(Locale.ROOT));
+        player = players.save(player);
+        CommunityHistoricalPlayerLink link = links.findByCommunityIdAndPlayerId(communityId, player.getId())
+                .orElseGet(CommunityHistoricalPlayerLink::new);
+        link.setCommunity(community);
+        link.setPlayer(player);
+        link.setProfile(actor);
+        link.setStatus("ACCEPTED");
+        link.setProposedByUsername(actor.getUsername());
+        if (link.getCreatedAt() == null) link.setCreatedAt(now);
+        link.setConfirmedAt(now);
+        link = links.save(link);
+        return new MyName(player.getId(), name, true, link.getId());
     }
 
     @Transactional(readOnly = true)
