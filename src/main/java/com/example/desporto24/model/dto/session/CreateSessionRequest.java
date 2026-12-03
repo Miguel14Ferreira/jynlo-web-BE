@@ -55,8 +55,30 @@ public record CreateSessionRequest(
         @Size(max = 512) String googleMapsUrl,
         com.example.desporto24.enumeration.SessionSkillLevel skillLevel,
         // Season game open to everyone (still counts for the community's season); null/false = members only.
-        Boolean openToEveryone
+        Boolean openToEveryone,
+        // Community games only: false = the organiser launches the call-up without taking a place.
+        Boolean organiserPlays
 ) {
+    /** Former canonical signature (before "organiser plays" was optional). */
+    public CreateSessionRequest(
+            String sport, Instant gameDate, String city, String address, Integer maxParticipants,
+            BigDecimal priceAmount, boolean privateGame, String password, Double latitude, Double longitude,
+            Long communityId, Long venueId, SessionRecurrence recurrence, Integer recurrenceOccurrences,
+            Integer externalConfirmedParticipants,
+            com.example.desporto24.enumeration.RegistrationOpeningMode registrationOpeningMode,
+            Instant registrationOpensAt, java.util.List<Instant> additionalWeeklyGameDates, String recurrenceTimeZone,
+            com.example.desporto24.enumeration.SessionPlayFormat playFormat, java.util.List<Long> communityShareIds,
+            Long seasonCompetitionCommunityId, boolean confirmActivateRankings, String meetingPointInstructions,
+            Integer minParticipants, com.example.desporto24.enumeration.AirsoftGameType airsoftGameType,
+            String description, String googleMapsUrl, com.example.desporto24.enumeration.SessionSkillLevel skillLevel,
+            Boolean openToEveryone) {
+        this(sport, gameDate, city, address, maxParticipants, priceAmount, privateGame, password, latitude, longitude,
+                communityId, venueId, recurrence, recurrenceOccurrences, externalConfirmedParticipants,
+                registrationOpeningMode, registrationOpensAt, additionalWeeklyGameDates, recurrenceTimeZone, playFormat,
+                communityShareIds, seasonCompetitionCommunityId, confirmActivateRankings, meetingPointInstructions,
+                minParticipants, airsoftGameType, description, googleMapsUrl, skillLevel, openToEveryone, null);
+    }
+
     /** Former canonical signature (before "open season game"). */
     public CreateSessionRequest(
             String sport, Instant gameDate, String city, String address, Integer maxParticipants,
@@ -73,7 +95,7 @@ public record CreateSessionRequest(
                 communityId, venueId, recurrence, recurrenceOccurrences, externalConfirmedParticipants,
                 registrationOpeningMode, registrationOpensAt, additionalWeeklyGameDates, recurrenceTimeZone, playFormat,
                 communityShareIds, seasonCompetitionCommunityId, confirmActivateRankings, meetingPointInstructions,
-                minParticipants, airsoftGameType, description, googleMapsUrl, skillLevel, null);
+                minParticipants, airsoftGameType, description, googleMapsUrl, skillLevel, null, null);
     }
 
     /** Former canonical signature (before the session level). */

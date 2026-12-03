@@ -322,6 +322,10 @@ public class SessionServiceImpl implements SessionService {
             throw new IllegalArgumentException("A abertura tem de ser futura e anterior ao jogo");
         }
 
+        // Community call-ups may be launched by an organiser who isn't playing.
+        boolean organiserPlays = !Boolean.FALSE.equals(request.organiserPlays())
+                || (linkedCommunity == null && sharedCommunities.isEmpty());
+
         String recurrenceSeriesId = recurrence == SessionRecurrence.NONE
                 ? null
                 : UUID.randomUUID().toString();
@@ -342,7 +346,8 @@ public class SessionServiceImpl implements SessionService {
                     occurrence.kickoff(),
                     recurrenceSeriesId,
                     openingMode,
-                    occurrence.registrationOpensAt()
+                    occurrence.registrationOpensAt(),
+                    organiserPlays
             );
             if (firstSaved == null) firstSaved = saved;
             // Every occurrence is visible in each selected community, not just
@@ -391,7 +396,8 @@ public class SessionServiceImpl implements SessionService {
             Instant gameDate,
             String recurrenceSeriesId,
             com.example.desporto24.enumeration.RegistrationOpeningMode openingMode,
-            Instant registrationOpensAt) {
+            Instant registrationOpensAt,
+            boolean organiserPlays) {
         Instant now = Instant.now();
         Session session = new Session();
         session.setProfile(creator);
@@ -439,7 +445,7 @@ public class SessionServiceImpl implements SessionService {
                         ? linkedVenue.getLongitude()
                         : request.longitude()
         );
-        session.setStatus(SessionCapacity.remainingPlaces(session, 1) == 0
+        session.setStatus(SessionCapacity.remainingPlaces(session, organiserPlays ? 1 : 0) == 0
                 ? SessionStatus.FULL : SessionStatus.OPEN);
         session.setEnabled(true);
         session.setCreated_at(Date.from(now));
@@ -457,7 +463,7 @@ public class SessionServiceImpl implements SessionService {
 
         Session saved = sessionRepository.save(session);
 
-        participantRepository.save(SessionParticipant.builder()
+        if (organiserPlays) participantRepository.save(SessionParticipant.builder()
                 .session(saved)
                 .profile(creator)
                 .state(ParticipantState.ACTIVE)
@@ -1416,7 +1422,10 @@ public class SessionServiceImpl implements SessionService {
         Profile actor = profileRepository.findUserByUsername(username)
                 .orElseThrow(() -> new UserNotFoundException(NO_USER_FOUND_BY_USERNAME));
 
-        if (session.getProfile().getId().equals(actor.getId())) {
+        boolean communityGame = session.getCommunity() != null
+                || (sessionCommunityShareRepository != null
+                    && sessionCommunityShareRepository.existsBySession_Id(sessionId));
+        if (session.getProfile().getId().equals(actor.getId()) && !communityGame) {
             throw new AccessDeniedException("Session creator must cancel the session instead of leaving");
         }
         requireParticipantChangesAllowed(session);
