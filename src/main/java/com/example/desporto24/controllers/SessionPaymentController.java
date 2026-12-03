@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.*;
 public class SessionPaymentController {
     private final SessionPaymentService service;
 
-    public record MethodRequest(String method, String phone) {}
+    public record MethodRequest(String method, String phone, String iban, String ibanHolder) {}
     public record PaidRequest(Boolean paid) {}
     public record BatchRequest(java.util.List<String> usernames, Boolean paid) {}
 
@@ -25,7 +25,8 @@ public class SessionPaymentController {
     public SessionPaymentService.Payments method(@PathVariable Long id, @RequestBody MethodRequest request,
                                                  Authentication auth) {
         return service.setMethod(id, auth.getName(),
-                request == null ? null : request.method(), request == null ? null : request.phone());
+                request == null ? null : request.method(), request == null ? null : request.phone(),
+                request == null ? null : request.iban(), request == null ? null : request.ibanHolder());
     }
 
     @GetMapping("/previous-unpaid")

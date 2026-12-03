@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.*;
 public class TournamentPaymentController {
     private final TournamentPaymentService service;
 
-    public record SetupBody(Integer entryFeeCents, String method, String phone) {}
+    public record SetupBody(Integer entryFeeCents, String method, String phone, String iban, String ibanHolder) {}
     public record ClaimBody(Boolean paid) {}
     public record ConfirmBody(String username, Boolean paid) {}
 
@@ -26,7 +26,8 @@ public class TournamentPaymentController {
     public Payments setup(@PathVariable Long communityId, @PathVariable Long tournamentId,
                           @RequestBody(required = false) SetupBody body, Authentication auth) {
         return service.setup(communityId, tournamentId, auth.getName(),
-                body == null ? null : body.entryFeeCents(), body == null ? null : body.method(), body == null ? null : body.phone());
+                body == null ? null : body.entryFeeCents(), body == null ? null : body.method(), body == null ? null : body.phone(),
+                body == null ? null : body.iban(), body == null ? null : body.ibanHolder());
     }
 
     @PostMapping("/claim")

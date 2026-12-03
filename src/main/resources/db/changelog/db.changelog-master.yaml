@@ -644,3 +644,5 @@ databaseChangeLog:
       file: db/changelog/changes/2026-12-03-tournament-online-payments.yaml
   - include:
       file: db/changelog/changes/2026-12-03-tournament-team-entry-paid.yaml
+  - include:
+      file: db/changelog/changes/2026-12-03-bank-transfer.yaml

@@ -30,4 +30,11 @@ public class TournamentPaymentSetup {
     /** ONLINE: whose Stripe account receives the entry fees (the organiser who chose it). */
     @Column(name = "online_account_username", length = 80)
     private String onlineAccountUsername;
+
+    /** TRANSFER: bank transfer outside the app (shown like the MB WAY number). */
+    @Column(name = "iban", length = 34)
+    private String iban;
+
+    @Column(name = "iban_holder", length = 70)
+    private String ibanHolder;
 }

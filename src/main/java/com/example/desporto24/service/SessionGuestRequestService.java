@@ -380,7 +380,12 @@ public class SessionGuestRequestService {
     @Transactional
     /** How a confirmed guest (no account) pays: shown on their invitation page, proven by the private receipt. */
     public record GuestPayment(java.math.BigDecimal priceAmount, String method, String mbwayPhone, boolean paid,
-                               java.time.Instant payOpensAt) {}
+                               java.time.Instant payOpensAt, String iban, String ibanHolder) {
+        public GuestPayment(java.math.BigDecimal priceAmount, String method, String mbwayPhone, boolean paid,
+                            java.time.Instant payOpensAt) {
+            this(priceAmount, method, mbwayPhone, paid, payOpensAt, null, null);
+        }
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.desporto24.repository.session.SessionPaymentSetupRepository paymentSetups;
@@ -397,10 +402,12 @@ public class SessionGuestRequestService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sessão não encontrada"));
         var setup = paymentSetups == null ? null : paymentSetups.findById(sessionId).orElse(null);
         String method = setup == null ? null : setup.getMethod();
-        String phone = setup == null || !"MBWAY".equals(method) || !SessionPaymentService.payOpen(session, Instant.now())
-                ? null : setup.getMbwayPhone();
+        boolean open = setup != null && SessionPaymentService.payOpen(session, Instant.now());
+        String phone = open && "MBWAY".equals(method) ? setup.getMbwayPhone() : null;
+        boolean transfer = open && SessionPaymentService.TRANSFER.equals(method);
         return new GuestPayment(session.getPriceAmount(), method, phone, request.getPaidConfirmedAt() != null,
-                SessionPaymentService.payOpensAt(session));
+                SessionPaymentService.payOpensAt(session),
+                transfer ? setup.getIban() : null, transfer ? setup.getIbanHolder() : null);
     }
 
     /** A confirmed guest pays their place in the app (Stripe); proven by the private receipt, no account. */

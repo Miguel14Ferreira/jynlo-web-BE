@@ -40,7 +40,15 @@ public class TournamentPaymentService {
     public record Payments(Integer entryFeeCents, String method, String mbwayPhone, boolean organiser,
                            boolean participant, Mine mine, int confirmedCount, int playerCount, List<Player> players,
                            boolean onlineReady, String onlineAccountUsername,
-                           boolean perTeam, List<Team> teams, MyTeam myTeam) {}
+                           boolean perTeam, List<Team> teams, MyTeam myTeam, String iban, String ibanHolder) {
+        public Payments(Integer entryFeeCents, String method, String mbwayPhone, boolean organiser,
+                        boolean participant, Mine mine, int confirmedCount, int playerCount, List<Player> players,
+                        boolean onlineReady, String onlineAccountUsername,
+                        boolean perTeam, List<Team> teams, MyTeam myTeam) {
+            this(entryFeeCents, method, mbwayPhone, organiser, participant, mine, confirmedCount, playerCount, players,
+                    onlineReady, onlineAccountUsername, perTeam, teams, myTeam, null, null);
+        }
+    }
 
     private final CommunityTournamentRepository tournaments;
     private final CommunityMemberRepository members;
@@ -71,6 +79,12 @@ public class TournamentPaymentService {
     /** Organiser: entry fee (cents, null = free) and how to pay. A null method clears the setup. */
     @Transactional
     public Payments setup(Long communityId, Long tournamentId, String username, Integer entryFeeCents, String method, String phone) {
+        return setup(communityId, tournamentId, username, entryFeeCents, method, phone, null, null);
+    }
+
+    @Transactional
+    public Payments setup(Long communityId, Long tournamentId, String username, Integer entryFeeCents, String method,
+                          String phone, String iban, String ibanHolder) {
         Access access = access(communityId, tournamentId, username);
         if (!access.organiser()) throw forbidden("Só quem organiza o torneio pode definir a inscrição.");
         if (method == null || method.isBlank()) {
@@ -78,7 +92,8 @@ public class TournamentPaymentService {
             return view(access);
         }
         boolean inApp = SessionPaymentService.ONLINE.equals(method);
-        if (!SessionPaymentService.MBWAY.equals(method) && !SessionPaymentService.IN_PERSON.equals(method) && !inApp) {
+        boolean transfer = SessionPaymentService.TRANSFER.equals(method);
+        if (!SessionPaymentService.MBWAY.equals(method) && !SessionPaymentService.IN_PERSON.equals(method) && !inApp && !transfer) {
             throw bad("Forma de pagamento inválida");
         }
         if (entryFeeCents != null && (entryFeeCents < 0 || entryFeeCents > 100_000)) {
@@ -100,6 +115,8 @@ public class TournamentPaymentService {
         setup.setMbwayPhone(SessionPaymentService.MBWAY.equals(method)
                 ? SessionPaymentService.normalisePhone(phone == null ? "" : phone) : null);
         setup.setOnlineAccountUsername(inApp ? access.actor().getUsername() : null);
+        setup.setIban(transfer ? com.example.desporto24.service.payment.Iban.normalise(iban) : null);
+        setup.setIbanHolder(transfer ? com.example.desporto24.service.payment.Iban.holder(ibanHolder) : null);
         setup.setUpdatedAt(Instant.now());
         setups.save(setup);
         return view(access);
@@ -165,7 +182,9 @@ public class TournamentPaymentService {
                 access.organiser(), access.participant(), mine, confirmed, players.size(), list,
                 inApp && online != null && online.canReceive(setup.get().getOnlineAccountUsername()),
                 access.organiser() && inApp ? setup.get().getOnlineAccountUsername() : null,
-                false, List.of(), null);
+                false, List.of(), null,
+                seesPhone ? setup.map(TournamentPaymentSetup::getIban).orElse(null) : null,
+                seesPhone ? setup.map(TournamentPaymentSetup::getIbanHolder).orElse(null) : null);
         if (inApp && perTeam(access.tournament())) {
             // One fee per team: count and list teams instead of players.
             List<com.example.desporto24.model.community.CommunityTournamentTeam> all = teams(tournamentId);
@@ -183,7 +202,8 @@ public class TournamentPaymentService {
             }
             return new Payments(result.entryFeeCents(), result.method(), result.mbwayPhone(), result.organiser(),
                     result.participant(), result.mine(), paidCount, all.size(), result.players(),
-                    result.onlineReady(), result.onlineAccountUsername(), true, teamList, myTeam);
+                    result.onlineReady(), result.onlineAccountUsername(), true, teamList, myTeam,
+                    result.iban(), result.ibanHolder());
         }
         return result;
     }

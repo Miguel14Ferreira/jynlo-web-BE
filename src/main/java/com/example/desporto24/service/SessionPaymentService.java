@@ -50,7 +50,14 @@ public class SessionPaymentService {
     }
     public record Payments(BigDecimal priceAmount, boolean organiser, String method, String mbwayPhone,
                            Mine me, int confirmedCount, int playerCount, List<Player> players,
-                           Instant lastReminderAt, Payee payee, Instant payOpensAt) {
+                           Instant lastReminderAt, Payee payee, Instant payOpensAt,
+                           String iban, String ibanHolder) {
+        public Payments(BigDecimal priceAmount, boolean organiser, String method, String mbwayPhone,
+                        Mine me, int confirmedCount, int playerCount, List<Player> players,
+                        Instant lastReminderAt, Payee payee, Instant payOpensAt) {
+            this(priceAmount, organiser, method, mbwayPhone, me, confirmedCount, playerCount,
+                    players, lastReminderAt, payee, payOpensAt, null, null);
+        }
         public Payments(BigDecimal priceAmount, boolean organiser, String method, String mbwayPhone,
                         Mine me, int confirmedCount, int playerCount, List<Player> players,
                         Instant lastReminderAt, Payee payee) {
@@ -74,6 +81,8 @@ public class SessionPaymentService {
     public static final String IN_PERSON = "IN_PERSON";
     /** Paid inside Jynlo (MB WAY or card, through the organiser's Stripe account): marked paid on its own. */
     public static final String ONLINE = "ONLINE";
+    /** Bank transfer to the organiser's IBAN, outside the app: "Já paguei" and the organiser confirms. */
+    public static final String TRANSFER = "TRANSFER";
     static final java.time.Duration REMINDER_GAP = java.time.Duration.ofHours(12);
 
     private final SessionRepository sessions;
@@ -111,13 +120,19 @@ public class SessionPaymentService {
      */
     @Transactional
     public Payments setMethod(Long sessionId, String username, String method, String phone) {
+        return setMethod(sessionId, username, method, phone, null, null);
+    }
+
+    @Transactional
+    public Payments setMethod(Long sessionId, String username, String method, String phone,
+                              String iban, String ibanHolder) {
         Access access = access(sessionId, username);
         if (!access.organiser()) throw forbidden("Só o organizador pode escolher como se paga");
         if (method == null || method.isBlank()) {
             if (setups.existsById(sessionId)) setups.deleteById(sessionId);
             return view(access);
         }
-        if (!MBWAY.equals(method) && !IN_PERSON.equals(method) && !ONLINE.equals(method)) {
+        if (!MBWAY.equals(method) && !IN_PERSON.equals(method) && !ONLINE.equals(method) && !TRANSFER.equals(method)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Forma de pagamento inválida");
         }
         if (ONLINE.equals(method) && (online == null || !online.organiserCanReceive(username))) {
@@ -130,6 +145,8 @@ public class SessionPaymentService {
         });
         setup.setMethod(method);
         setup.setMbwayPhone(MBWAY.equals(method) ? normalisePhone(phone == null ? "" : phone) : null);
+        setup.setIban(TRANSFER.equals(method) ? com.example.desporto24.service.payment.Iban.normalise(iban) : null);
+        setup.setIbanHolder(TRANSFER.equals(method) ? com.example.desporto24.service.payment.Iban.holder(ibanHolder) : null);
         setup.setUpdatedAt(Instant.now());
         setups.save(setup);
         return view(access);
@@ -159,6 +176,8 @@ public class SessionPaymentService {
         String how = ONLINE.equals(setup.getMethod()) ? " na app, por MB WAY ou cartão"
                 : MBWAY.equals(setup.getMethod()) && setup.getMbwayPhone() != null
                 ? " por MB WAY para " + setup.getMbwayPhone()
+                : TRANSFER.equals(setup.getMethod()) && setup.getIban() != null
+                ? " por transferência para o IBAN " + com.example.desporto24.service.payment.Iban.grouped(setup.getIban())
                 : " ao organizador";
         for (SessionParticipant player : players) {
             SessionParticipantPayment row = rows.get(player.getId());
@@ -184,7 +203,8 @@ public class SessionPaymentService {
         if (setup == null || session == null || setup.getPostGameReminderAt() != null) return 0;
         setup.setPostGameReminderAt(now);
         setups.save(setup);
-        if (!MBWAY.equals(setup.getMethod()) || setup.getMbwayPhone() == null) return 0;
+        boolean transfer = TRANSFER.equals(setup.getMethod()) && setup.getIban() != null;
+        if (!transfer && (!MBWAY.equals(setup.getMethod()) || setup.getMbwayPhone() == null)) return 0;
         List<SessionParticipant> players = active(sessionId).stream()
                 .filter(p -> p.getProfile() != null && !isOrganiser(session, p.getProfile()))
                 .toList();
@@ -196,7 +216,8 @@ public class SessionPaymentService {
             SessionParticipantPayment row = rows.get(player.getId());
             if (row != null && (row.getClaimedAt() != null || row.getConfirmedAt() != null)) continue;
             notify(player.getProfile(), session, "Falta pagar o jogo de " + sport(session),
-                    "Toca aqui para pagar " + amountLabel(session.getPriceAmount()) + " por MB WAY ao organizador.");
+                    "Toca aqui para pagar " + amountLabel(session.getPriceAmount())
+                            + (transfer ? " por transferência ao organizador." : " por MB WAY ao organizador."));
             sent++;
         }
         return sent;
@@ -379,8 +400,8 @@ public class SessionPaymentService {
                 + (int) guests.stream().filter(g -> g.getPaidConfirmedAt() != null).count();
         var setup = setups.findById(sessionId).orElse(null);
         // Players pay after the game: the MB WAY number appears then (the organiser always sees it).
-        String phone = setup == null || !(access.organiser() || payOpen(access.session(), Instant.now()))
-                ? null : setup.getMbwayPhone();
+        boolean showsDetails = setup != null && (access.organiser() || payOpen(access.session(), Instant.now()));
+        String phone = showsDetails ? setup.getMbwayPhone() : null;
         Mine mine = null;
         if (access.mine() != null) {
             SessionParticipantPayment row = rows.get(access.mine().getId());
@@ -400,7 +421,8 @@ public class SessionPaymentService {
         return new Payments(access.session().getPriceAmount(), access.organiser(),
                 setup == null ? null : setup.getMethod(), phone, mine, confirmed, players.size() + guests.size(), list,
                 access.organiser() && setup != null ? setup.getLastReminderAt() : null,
-                payee(access.session()), payOpensAt(access.session()));
+                payee(access.session()), payOpensAt(access.session()),
+                showsDetails ? setup.getIban() : null, showsDetails ? setup.getIbanHolder() : null);
     }
 
     /** Players pay after the game (1h15 after the start), in the app or by MB WAY, so only people who played pay. */

@@ -85,6 +85,19 @@ class SessionPaymentServiceTest {
     }
 
     @Test
+    void bankTransferShowsTheIbanToPlayersAfterTheGameAndRejectsTypos() {
+        var view = service.setMethod(7L, "ana", "TRANSFER", null, "PT50 0002 0123 1234 5678 9015 4", "Ana Silva");
+        assertEquals("TRANSFER", view.method());
+        assertEquals("PT50000201231234567890154", view.iban());
+        assertEquals("Ana Silva", view.ibanHolder());
+        assertEquals("PT50000201231234567890154", service.get(7L, "rui").iban());
+        assertThrows(ResponseStatusException.class,
+                () -> service.setMethod(7L, "ana", "TRANSFER", null, "PT50000201231234567890155", "Ana Silva"));
+        sessions.findById(7L).orElseThrow().setGameDate(new java.util.Date(System.currentTimeMillis() + 3_600_000L));
+        assertNull(service.get(7L, "rui").iban(), "the IBAN appears after the game, like the MB WAY number");
+    }
+
+    @Test
     void organiserSetsMbwayAndOnlyPlayersSeeIt() {
         var view = service.setMethod(7L, "ana", "MBWAY", "+351 912 345 678");
         assertEquals("912345678", view.mbwayPhone());

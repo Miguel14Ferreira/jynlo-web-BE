@@ -31,4 +31,11 @@ public class SessionPaymentSetup {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    /** TRANSFER: bank transfer outside the app (shown like the MB WAY number). */
+    @Column(name = "iban", length = 34)
+    private String iban;
+
+    @Column(name = "iban_holder", length = 70)
+    private String ibanHolder;
 }
