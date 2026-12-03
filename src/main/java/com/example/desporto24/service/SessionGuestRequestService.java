@@ -823,6 +823,14 @@ public class SessionGuestRequestService {
                 || session.getStatus()==SessionStatus.CANCELLED
                 || (session.getVenue()!=null && session.getVenue().isAdultsOnly()))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Ligação indisponível");
+        // In-app payments: once every confirmed guest has paid there is nothing left to do here, so the link closes.
+        if(!session.getGameDate().toInstant().isAfter(Instant.now()) && paymentSetups!=null){
+            var setup=paymentSetups.findById(session.getId()).orElse(null);
+            if(setup!=null && SessionPaymentService.ONLINE.equals(setup.getMethod())
+                    && requests.findBySessionIdAndStatusOrderByCreatedAtAsc(session.getId(),SessionGuestRequest.State.APPROVED)
+                        .stream().noneMatch(r->r.getPaidConfirmedAt()==null))
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Ligação indisponível");
+        }
     }
 
     private void requireGuestEligible(Session session){
