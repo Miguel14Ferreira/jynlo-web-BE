@@ -77,7 +77,7 @@ public class AdminPlayerController {
                         profile.getId(), profile.getUsername(), profile.getFullName(),
                         profile.getNickname(), profile.getRole(),
                         profile.getEnabled(), profile.getNotLocked(), profile.getModerationSuspendedAt(),
-                        profile.getEmail()))
+                        profile.getEmail(), profile.getJoinDate()))
                 .toList();
         return new PlayerSearchResponse(players, page, results.hasNext());
     }
@@ -111,6 +111,8 @@ public class AdminPlayerController {
             Long id, String username, String fullName, String nickname,
             String role, Boolean enabled, Boolean notLocked, java.time.Instant moderationSuspendedAt,
             // Admins only (class-level guard): the email the account was registered with, for support.
-            String email) {}
+            String email,
+            // When the account was created: the list is newest first.
+            java.util.Date joinDate) {}
     public record PlayerSearchResponse(List<PlayerSummary> players, int page, boolean hasMore) {}
 }

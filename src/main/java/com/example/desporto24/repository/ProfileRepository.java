@@ -105,7 +105,7 @@ public interface ProfileRepository extends JpaRepository<Profile, Long> {
                     OR LOWER(COALESCE(p.nickname, '')) LIKE CONCAT('%', :name, '%') ESCAPE '!'
                     OR LOWER(COALESCE(p.email, '')) LIKE CONCAT('%', :name, '%') ESCAPE '!'
                )
-             ORDER BY LOWER(p.username), p.id
+             ORDER BY p.joinDate DESC NULLS LAST, p.id DESC
              """)
      Slice<Profile> searchAdminPlayers(@Param("name") String name, Pageable pageable);
 
