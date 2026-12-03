@@ -47,4 +47,19 @@ class TournamentOnlinePaymentServiceTest {
         assertTrue(service.markPaid("cs_t", "acct_other", "pi"));
         verify(entries, never()).save(any());
     }
+
+    @Test
+    void aTeamCheckoutMarksTheTeamPaidAndNotThePlayer() {
+        var teams = mock(com.example.desporto24.repository.community.CommunityTournamentTeamRepository.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "teams", teams);
+        TournamentOnlinePayment row = pending();
+        row.setTeamId(3L);
+        when(payments.findById("cs_t")).thenReturn(Optional.of(row));
+        var team = new com.example.desporto24.model.community.CommunityTournamentTeam();
+        team.setId(3L);
+        when(teams.findById(3L)).thenReturn(Optional.of(team));
+        assertTrue(service.markPaid("cs_t", "acct_org", "pi_2"));
+        assertNotNull(team.getEntryPaidAt());
+        verify(entries, never()).save(any());
+    }
 }

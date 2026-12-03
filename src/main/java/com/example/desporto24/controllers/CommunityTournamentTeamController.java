@@ -54,10 +54,14 @@ public class CommunityTournamentTeamController {
     }
 
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.service.TournamentPaymentService tournamentPayments;
+
     @PostMapping("/schedule")
     public CommunityTournamentTeamScheduleSummaryResponse generateSchedule(
             @PathVariable Long communityId, @PathVariable Long tournamentId,
             Authentication authentication) {
+        if (tournamentPayments != null) tournamentPayments.requireTeamsPaid(tournamentId);
         return scheduleService.generate(communityId, tournamentId, authentication.getName());
     }
 

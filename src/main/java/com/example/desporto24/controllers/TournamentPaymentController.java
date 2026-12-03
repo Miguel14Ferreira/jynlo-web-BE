@@ -57,4 +57,13 @@ public class TournamentPaymentController {
                            @RequestBody RefundBody body, Authentication auth) {
         return service.refund(communityId, tournamentId, auth.getName(), body == null ? null : body.username());
     }
+
+    public record RefundTeamBody(Long teamId) {}
+
+    /** Organiser: gives back a team's in-app entry fee. */
+    @PostMapping("/refund-team")
+    public Payments refundTeam(@PathVariable Long communityId, @PathVariable Long tournamentId,
+                               @RequestBody RefundTeamBody body, Authentication auth) {
+        return service.refundTeam(communityId, tournamentId, auth.getName(), body == null ? null : body.teamId());
+    }
 }

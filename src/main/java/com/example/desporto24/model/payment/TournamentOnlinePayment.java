@@ -23,6 +23,10 @@ public class TournamentOnlinePayment {
     @Column(name = "profile_id", nullable = false)
     private Long profileId;
 
+    /** Team tournaments: the team whose entry fee this pays (paid by its captain). */
+    @Column(name = "team_id")
+    private Long teamId;
+
     @Column(name = "stripe_account_id", nullable = false, length = 64)
     private String stripeAccountId;
 

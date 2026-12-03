@@ -33,6 +33,10 @@ public class TournamentOnlinePaymentService {
     private final TournamentOnlinePaymentRepository onlinePayments;
     private final TournamentEntryPaymentRepository entries;
     private final String siteUrl;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.repository.community.CommunityTournamentTeamRepository teams;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.repository.community.CommunityTournamentParticipantRepository participants;
 
     public TournamentOnlinePaymentService(StripeClient stripe, StripeConnectedAccountRepository accounts,
                                           TournamentOnlinePaymentRepository onlinePayments,
@@ -52,6 +56,13 @@ public class TournamentOnlinePaymentService {
     @Transactional
     public OnlinePaymentService.Link checkout(Long communityId, Long tournamentId, String tournamentName,
                                               Long profileId, int cents, String accountUsername) {
+        return checkout(communityId, tournamentId, tournamentName, profileId, null, cents, accountUsername);
+    }
+
+    /** teamId set: the captain pays the whole team's entry fee. */
+    @Transactional
+    public OnlinePaymentService.Link checkout(Long communityId, Long tournamentId, String tournamentName,
+                                              Long profileId, Long teamId, int cents, String accountUsername) {
         if (!stripe.enabled()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Os pagamentos na app ainda não estão ativos.");
         }
@@ -63,6 +74,7 @@ public class TournamentOnlinePaymentService {
         Map<String, String> metadata = new LinkedHashMap<>();
         metadata.put("jynlo_tournament_id", String.valueOf(tournamentId));
         metadata.put("jynlo_profile_id", String.valueOf(profileId));
+        if (teamId != null) metadata.put("jynlo_team_id", String.valueOf(teamId));
         String name = tournamentName == null || tournamentName.isBlank() ? "torneio" : tournamentName.strip();
         if (name.length() > 80) name = name.substring(0, 80).strip();
         StripeClient.CheckoutLink link = stripe.checkout(account.getStripeAccountId(), cents,
@@ -71,6 +83,7 @@ public class TournamentOnlinePaymentService {
         row.setCheckoutSessionId(link.id());
         row.setTournamentId(tournamentId);
         row.setProfileId(profileId);
+        row.setTeamId(teamId);
         row.setStripeAccountId(account.getStripeAccountId());
         row.setAmountCents(cents);
         row.setStatus(TournamentOnlinePayment.Status.PENDING);
@@ -90,10 +103,24 @@ public class TournamentOnlinePaymentService {
         row.setPaidAt(now);
         if (paymentIntentId != null && !paymentIntentId.isBlank()) row.setPaymentIntentId(paymentIntentId);
         onlinePayments.save(row);
+        if (row.getTeamId() != null) {
+            if (teams != null) teams.findById(row.getTeamId()).ifPresent(t -> {
+                if (t.getEntryPaidAt() == null) { t.setEntryPaidAt(now); teams.save(t); }
+            });
+            return true;
+        }
         TournamentEntryPayment entry = entry(row.getTournamentId(), row.getProfileId());
         if (entry.getClaimedAt() == null) entry.setClaimedAt(now);
         if (entry.getConfirmedAt() == null) entry.setConfirmedAt(now);
         entries.save(entry);
+        // Individual tournaments: paying is what confirms the sign-up.
+        if (participants != null) participants.findByTournamentIdAndProfileId(row.getTournamentId(), row.getProfileId())
+                .ifPresent(p -> {
+                    if (p.getStatus() != com.example.desporto24.enumeration.TournamentParticipantStatus.CONFIRMED) {
+                        p.setStatus(com.example.desporto24.enumeration.TournamentParticipantStatus.CONFIRMED);
+                        participants.save(p);
+                    }
+                });
         return true;
     }
 
@@ -106,7 +133,7 @@ public class TournamentOnlinePaymentService {
         row.setStatus(TournamentOnlinePayment.Status.REFUNDED);
         row.setRefundedAt(Instant.now());
         onlinePayments.save(row);
-        clearEntry(row.getTournamentId(), row.getProfileId());
+        undo(row);
         return true;
     }
 
@@ -116,11 +143,16 @@ public class TournamentOnlinePaymentService {
         int refunded = 0;
         for (TournamentOnlinePayment row : onlinePayments.findByTournamentIdAndProfileIdAndStatus(
                 tournamentId, profileId, TournamentOnlinePayment.Status.PAID)) {
+            if (row.getTeamId() != null) continue;
             refund(row);
             refunded++;
         }
         if (refunded == 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Este jogador não pagou na app.");
         clearEntry(tournamentId, profileId);
+        if (participants != null) participants.findByTournamentIdAndProfileId(tournamentId, profileId).ifPresent(p -> {
+            p.setStatus(com.example.desporto24.enumeration.TournamentParticipantStatus.PENDING);
+            participants.save(p);
+        });
         return refunded;
     }
 
@@ -133,7 +165,7 @@ public class TournamentOnlinePaymentService {
                 tournamentId, TournamentOnlinePayment.Status.PAID)) {
             try {
                 refund(row);
-                clearEntry(tournamentId, row.getProfileId());
+                undo(row);
                 refunded++;
             } catch (RuntimeException e) {
                 log.warn("Refund of {} for tournament {} failed: {}", row.getCheckoutSessionId(), tournamentId, e.getMessage());
@@ -142,12 +174,48 @@ public class TournamentOnlinePaymentService {
         return refunded;
     }
 
+    /** Organiser: gives back a team's in-app entry fee. */
+    @Transactional
+    public int refundTeam(Long tournamentId, Long teamId) {
+        int refunded = 0;
+        for (TournamentOnlinePayment row : onlinePayments.findByTournamentIdAndTeamIdAndStatus(
+                tournamentId, teamId, TournamentOnlinePayment.Status.PAID)) {
+            refund(row);
+            refunded++;
+        }
+        if (refunded == 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Esta equipa não pagou na app.");
+        if (teams != null) teams.findById(teamId).ifPresent(t -> { t.setEntryPaidAt(null); teams.save(t); });
+        return refunded;
+    }
+
     @Transactional(readOnly = true)
     public Set<Long> paidOnline(Long tournamentId) {
         Set<Long> ids = new HashSet<>();
         for (TournamentOnlinePayment row : onlinePayments.findByTournamentIdAndStatus(
-                tournamentId, TournamentOnlinePayment.Status.PAID)) ids.add(row.getProfileId());
+                tournamentId, TournamentOnlinePayment.Status.PAID)) if (row.getTeamId() == null) ids.add(row.getProfileId());
         return ids;
+    }
+
+    @Transactional(readOnly = true)
+    public Set<Long> teamsPaidOnline(Long tournamentId) {
+        Set<Long> ids = new HashSet<>();
+        for (TournamentOnlinePayment row : onlinePayments.findByTournamentIdAndStatus(
+                tournamentId, TournamentOnlinePayment.Status.PAID)) if (row.getTeamId() != null) ids.add(row.getTeamId());
+        return ids;
+    }
+
+    private void undo(TournamentOnlinePayment row) {
+        if (row.getTeamId() != null) {
+            if (teams != null) teams.findById(row.getTeamId()).ifPresent(t -> { t.setEntryPaidAt(null); teams.save(t); });
+            return;
+        }
+        clearEntry(row.getTournamentId(), row.getProfileId());
+        // Refunded: the sign-up goes back to waiting for payment.
+        if (participants != null) participants.findByTournamentIdAndProfileId(row.getTournamentId(), row.getProfileId())
+                .ifPresent(p -> {
+                    p.setStatus(com.example.desporto24.enumeration.TournamentParticipantStatus.PENDING);
+                    participants.save(p);
+                });
     }
 
     private void refund(TournamentOnlinePayment row) {

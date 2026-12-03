@@ -45,6 +45,8 @@ public class CommunityTournamentController {
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.desporto24.service.payment.TournamentOnlinePaymentService tournamentOnlinePayments;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.service.TournamentPaymentService tournamentPayments;
 
     @DeleteMapping("/{tournamentId}")
     public ResponseEntity<Void> delete(
@@ -75,6 +77,7 @@ public class CommunityTournamentController {
             @PathVariable Long tournamentId,
             @PathVariable Long profileId,
             Authentication authentication) {
+        if (tournamentPayments != null) tournamentPayments.requirePaidBeforeConfirm(tournamentId, profileId);
         return ResponseEntity.ok(tournamentService.confirmParticipant(
                 communityId, tournamentId, profileId, authentication.getName()));
     }

@@ -34,9 +34,13 @@ public class TournamentPaymentService {
     public record Mine(Instant claimedAt, Instant confirmedAt) {}
     public record Player(String username, String fullName, Instant claimedAt, Instant confirmedAt, boolean paidOnline) {}
     /** onlineReady: ONLINE chosen and the receiving organiser's Stripe account can take payments. */
+    /** Team tournaments paid in the app: one entry fee per team, paid by its captain. */
+    public record Team(Long id, String name, String captain, Instant paidAt, boolean paidOnline) {}
+    public record MyTeam(Long id, String name, Instant paidAt) {}
     public record Payments(Integer entryFeeCents, String method, String mbwayPhone, boolean organiser,
                            boolean participant, Mine mine, int confirmedCount, int playerCount, List<Player> players,
-                           boolean onlineReady, String onlineAccountUsername) {}
+                           boolean onlineReady, String onlineAccountUsername,
+                           boolean perTeam, List<Team> teams, MyTeam myTeam) {}
 
     private final CommunityTournamentRepository tournaments;
     private final CommunityMemberRepository members;
@@ -54,6 +58,8 @@ public class TournamentPaymentService {
     private ApplicationEventPublisher pushEvents;
     @Autowired(required = false)
     private com.example.desporto24.service.payment.TournamentOnlinePaymentService online;
+    @Autowired(required = false)
+    private CommunityTournamentTeamRepository teamRepository;
 
     private record Access(CommunityTournament tournament, Profile actor, boolean organiser, boolean participant) {}
 
@@ -153,12 +159,64 @@ public class TournamentPaymentService {
         Mine mine = access.participant() ? new Mine(minePay == null ? null : minePay.getClaimedAt(),
                 minePay == null ? null : minePay.getConfirmedAt()) : null;
         boolean seesPhone = access.organiser() || access.participant();
-        return new Payments(setup.map(TournamentPaymentSetup::getEntryFeeCents).orElse(null),
+        Payments result = new Payments(setup.map(TournamentPaymentSetup::getEntryFeeCents).orElse(null),
                 setup.map(TournamentPaymentSetup::getMethod).orElse(null),
                 seesPhone ? setup.map(TournamentPaymentSetup::getMbwayPhone).orElse(null) : null,
                 access.organiser(), access.participant(), mine, confirmed, players.size(), list,
                 inApp && online != null && online.canReceive(setup.get().getOnlineAccountUsername()),
-                access.organiser() && inApp ? setup.get().getOnlineAccountUsername() : null);
+                access.organiser() && inApp ? setup.get().getOnlineAccountUsername() : null,
+                false, List.of(), null);
+        if (inApp && perTeam(access.tournament())) {
+            // One fee per team: count and list teams instead of players.
+            List<com.example.desporto24.model.community.CommunityTournamentTeam> all = teams(tournamentId);
+            Set<Long> paidTeams = online != null && access.organiser() ? online.teamsPaidOnline(tournamentId) : Set.of();
+            List<Team> teamList = new ArrayList<>();
+            MyTeam myTeam = null;
+            int paidCount = 0;
+            for (var t : all) {
+                if (t.getEntryPaidAt() != null) paidCount++;
+                String captain = t.getAdminProfile() == null ? null : t.getAdminProfile().getUsername();
+                if (access.organiser()) teamList.add(new Team(t.getId(), t.getName(), captain, t.getEntryPaidAt(), paidTeams.contains(t.getId())));
+                if (t.getAdminProfile() != null && t.getAdminProfile().getId().equals(access.actor().getId())) {
+                    myTeam = new MyTeam(t.getId(), t.getName(), t.getEntryPaidAt());
+                }
+            }
+            return new Payments(result.entryFeeCents(), result.method(), result.mbwayPhone(), result.organiser(),
+                    result.participant(), result.mine(), paidCount, all.size(), result.players(),
+                    result.onlineReady(), result.onlineAccountUsername(), true, teamList, myTeam);
+        }
+        return result;
+    }
+
+    private static boolean perTeam(CommunityTournament t) {
+        return t.getEntryType() == com.example.desporto24.enumeration.TournamentEntryType.TEAM;
+    }
+
+    private List<com.example.desporto24.model.community.CommunityTournamentTeam> teams(Long tournamentId) {
+        return teamRepository == null ? List.of() : teamRepository.findByTournamentIdOrderByIdAsc(tournamentId);
+    }
+
+    /** Team tournaments paid in the app: no calendar until every team has paid. */
+    @Transactional(readOnly = true)
+    public void requireTeamsPaid(Long tournamentId) {
+        var setup = setups.findById(tournamentId).orElse(null);
+        if (setup == null || !SessionPaymentService.ONLINE.equals(setup.getMethod())) return;
+        List<String> unpaid = teams(tournamentId).stream().filter(t -> t.getEntryPaidAt() == null)
+                .map(com.example.desporto24.model.community.CommunityTournamentTeam::getName).toList();
+        if (!unpaid.isEmpty()) {
+            throw conflict("Ainda falta pagar a inscrição: " + String.join(", ", unpaid)
+                    + ". Só as equipas pagas ficam inscritas: espera pelo pagamento ou remove-as.");
+        }
+    }
+
+    /** Individual tournaments paid in the app: a sign-up is only confirmed once paid. */
+    @Transactional(readOnly = true)
+    public void requirePaidBeforeConfirm(Long tournamentId, Long profileId) {
+        var setup = setups.findById(tournamentId).orElse(null);
+        if (setup == null || !SessionPaymentService.ONLINE.equals(setup.getMethod())) return;
+        boolean paid = payments.findByTournamentIdAndProfileId(tournamentId, profileId)
+                .map(TournamentEntryPayment::getConfirmedAt).orElse(null) != null;
+        if (!paid) throw conflict("Este jogador ainda não pagou a inscrição. A inscrição fica confirmada sozinha quando pagar.");
     }
 
     /** Player in the tournament: Stripe's payment page for their entry fee (MB WAY or card). */
@@ -166,13 +224,21 @@ public class TournamentPaymentService {
     public com.example.desporto24.service.payment.OnlinePaymentService.Link checkout(
             Long communityId, Long tournamentId, String username) {
         Access access = access(communityId, tournamentId, username);
-        if (!access.participant()) throw forbidden("Só quem está inscrito no torneio pode pagar a inscrição.");
+        if (!access.participant() && !perTeam(access.tournament())) throw forbidden("Só quem está inscrito no torneio pode pagar a inscrição.");
         TournamentPaymentSetup setup = setups.findById(tournamentId).orElse(null);
         if (setup == null || !SessionPaymentService.ONLINE.equals(setup.getMethod()) || online == null) {
             throw conflict("Este torneio não recebe pagamentos na app.");
         }
         Integer cents = setup.getEntryFeeCents();
         if (cents == null || cents < 50) throw conflict("Este torneio não tem inscrição definida.");
+        if (perTeam(access.tournament())) {
+            var team = teams(tournamentId).stream()
+                    .filter(t -> t.getAdminProfile() != null && t.getAdminProfile().getId().equals(access.actor().getId()))
+                    .findFirst().orElseThrow(() -> forbidden("Só o capitão da equipa paga a inscrição da equipa."));
+            if (team.getEntryPaidAt() != null) throw conflict("A inscrição da tua equipa já está paga.");
+            return online.checkout(communityId, tournamentId, access.tournament().getName(), access.actor().getId(),
+                    team.getId(), cents, setup.getOnlineAccountUsername());
+        }
         TournamentEntryPayment mine = payments.findByTournamentIdAndProfileId(tournamentId, access.actor().getId()).orElse(null);
         if (mine != null && mine.getConfirmedAt() != null) throw conflict("Já pagaste a inscrição.");
         return online.checkout(communityId, tournamentId, access.tournament().getName(), access.actor().getId(),
@@ -188,6 +254,16 @@ public class TournamentPaymentService {
         Profile player = profiles.findUserByUsername(playerUsername == null ? "" : playerUsername)
                 .orElseThrow(() -> bad("Jogador não encontrado."));
         online.refundPlayer(tournamentId, player.getId());
+        return view(access);
+    }
+
+    /** Organiser: gives back a team's in-app entry fee. */
+    @Transactional
+    public Payments refundTeam(Long communityId, Long tournamentId, String username, Long teamId) {
+        Access access = access(communityId, tournamentId, username);
+        if (!access.organiser()) throw forbidden("Só quem organiza o torneio pode devolver pagamentos.");
+        if (online == null || teamId == null) throw conflict("Os pagamentos na app não estão ativos.");
+        online.refundTeam(tournamentId, teamId);
         return view(access);
     }
 

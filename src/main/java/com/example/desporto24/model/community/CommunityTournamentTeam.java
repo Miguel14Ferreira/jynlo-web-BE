@@ -54,4 +54,8 @@ public class CommunityTournamentTeam {
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
+    /** Paid tournaments in the app: when the team's entry fee was paid (null = not paid). */
+    @Column(name = "entry_paid_at")
+    private Instant entryPaidAt;
 }
