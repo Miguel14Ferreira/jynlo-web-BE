@@ -34,11 +34,23 @@ public class CommunitySessionAnnouncementService {
 
     public int announce(Session session, Profile creator, List<Community> communities,
                         boolean recurring, Instant now) {
+        return send(session, creator, communities, recurring, now, false);
+    }
+
+    /** Manual or scheduled call-ups: tell the members again when sign-ups actually open. */
+    public int announceOpening(Session session, Profile creator, List<Community> communities, Instant now) {
+        return send(session, creator, communities, false, now, true);
+    }
+
+    private int send(Session session, Profile creator, List<Community> communities,
+                     boolean recurring, Instant now, boolean opening) {
         if (session == null || session.getId() == null || communities == null || communities.isEmpty()) return 0;
         Map<Long, Recipient> recipients = recipients(creator, communities);
         int sent = 0;
         for (Recipient recipient : recipients.values()) {
-            String[] personal = text(session, creator, recipient.community(), recurring, now);
+            String[] personal = opening
+                    ? openingText(session, creator, recipient.community(), now)
+                    : text(session, creator, recipient.community(), recurring, now);
             try {
                 notifications.notifyCommunitySession(session, recipient.profile(), personal[0], personal[1]);
                 sent++;
@@ -86,8 +98,32 @@ public class CommunitySessionAnnouncementService {
             message.append(", ").append(when.substring(0, 1).toLowerCase(Locale.ROOT)).append(when.substring(1));
         }
         if (recurring) message.append(" (jogo recorrente)");
-        message.append(". Inscreve-te na Jynlo.");
+        var mode = session.getRegistrationOpeningMode();
+        if (mode == com.example.desporto24.enumeration.RegistrationOpeningMode.SCHEDULED
+                && session.getRegistrationOpensAt() != null && session.getRegistrationOpensAt().isAfter(now)) {
+            String opens = SessionReminderService.whenLabel(session.getRegistrationOpensAt(), now);
+            message.append(". As inscrições abrem ")
+                    .append(opens.substring(0, 1).toLowerCase(Locale.ROOT)).append(opens.substring(1))
+                    .append(" e avisamos-te nessa altura.");
+        } else if (mode == com.example.desporto24.enumeration.RegistrationOpeningMode.MANUAL) {
+            message.append(". As inscrições abrem quando o organizador lançar a convocatória e avisamos-te nessa altura.");
+        } else {
+            message.append(". Inscreve-te na Jynlo.");
+        }
         return new String[]{"Novo jogo em " + communityName, message.toString()};
+    }
+
+    static String[] openingText(Session session, Profile creator, Community community, Instant now) {
+        String communityName = label(community == null ? null : community.getName(), "a tua comunidade");
+        String sport = label(session.getSport(), "jogo");
+        String when = session.getGameDate() == null ? null
+                : SessionReminderService.whenLabel(session.getGameDate().toInstant(), now);
+        StringBuilder message = new StringBuilder("Já te podes inscrever no ").append(sport);
+        if (when != null) {
+            message.append(" de ").append(when.substring(0, 1).toLowerCase(Locale.ROOT)).append(when.substring(1));
+        }
+        message.append(". Inscreve-te na Jynlo antes que as vagas acabem.");
+        return new String[]{"Inscrições abertas em " + communityName, message.toString()};
     }
 
     private static String label(String value, String fallback) {

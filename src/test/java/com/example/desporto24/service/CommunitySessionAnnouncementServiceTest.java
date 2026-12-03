@@ -93,4 +93,17 @@ class CommunitySessionAnnouncementServiceTest {
                 community(5, "Futsal"), true, now);
         assertTrue(text[1].contains("(jogo recorrente)"));
     }
+
+    @Test
+    void manualCallUpsSayWhenSignUpsOpenAndOpeningAlertInvitesToJoin() {
+        var game = session();
+        game.setRegistrationOpeningMode(com.example.desporto24.enumeration.RegistrationOpeningMode.MANUAL);
+        String[] created = CommunitySessionAnnouncementService.text(game, profile(1, "ana"),
+                community(5, "Futsal"), false, now);
+        assertTrue(created[1].contains("quando o organizador lançar a convocatória"));
+        String[] opened = CommunitySessionAnnouncementService.openingText(game, profile(1, "ana"),
+                community(5, "Futsal"), now);
+        assertEquals("Inscrições abertas em Futsal", opened[0]);
+        assertTrue(opened[1].startsWith("Já te podes inscrever"));
+    }
 }

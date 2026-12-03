@@ -20,6 +20,23 @@ import java.util.List;
 @Transactional(readOnly = true)
 public interface SessionRepository extends JpaRepository<Session, Long> {
 
+    /** Scheduled call-ups that have just opened and whose members were not told yet. */
+    @Query("""
+        select s.id from Session s
+        where s.registrationOpeningMode = com.example.desporto24.enumeration.RegistrationOpeningMode.SCHEDULED
+          and s.registrationOpensAt is not null
+          and s.registrationOpensAt <= :now and s.registrationOpensAt > :notBefore
+          and s.registrationOpenAnnouncedAt is null
+          and s.gameDate > :gameAfter
+          and s.status in (com.example.desporto24.enumeration.SessionStatus.OPEN, com.example.desporto24.enumeration.SessionStatus.FULL)
+        order by s.registrationOpensAt asc
+        """)
+    List<Long> findScheduledCallUpsToAnnounce(@Param("now") java.time.Instant now,
+                                              @Param("notBefore") java.time.Instant notBefore,
+                                              @Param("gameAfter") Date gameAfter,
+                                              Pageable page);
+
+
     /**
      * Explicit season deletion must retain games and attendance history.
      * Drop only their nullable season FK before deleting the season row.

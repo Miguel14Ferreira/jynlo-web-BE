@@ -120,6 +120,9 @@ public class SessionServiceImpl implements SessionService {
     @Autowired(required = false)
     private com.example.desporto24.service.CommunitySessionAnnouncementService communitySessionAnnouncements;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.service.CallUpOpeningAnnouncer callUpOpeningAnnouncer;
+
     @Autowired(required = false)
     private com.example.desporto24.service.VenueMapLinkService venueMapLinkService;
 
@@ -1302,6 +1305,15 @@ public class SessionServiceImpl implements SessionService {
         session.setRegistrationOpensAt(null);
         session.setUpdatedAt(Instant.now());
         sessionRepository.save(session);
+        if (callUpOpeningAnnouncer != null) {
+            try {
+                callUpOpeningAnnouncer.announce(session.getId(), Instant.now());
+            } catch (RuntimeException failed) {
+                // Opening the call-up must never fail because an alert could not be sent.
+                org.slf4j.LoggerFactory.getLogger(SessionServiceImpl.class)
+                        .warn("Call-up opening alert failed for session {}", session.getId(), failed);
+            }
+        }
         return sessionViewMapper.toDetail(session, actor);
     }
 

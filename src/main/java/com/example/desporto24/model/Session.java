@@ -166,6 +166,10 @@ public class Session {
     @Column(name = "registration_opens_at")
     private Instant registrationOpensAt;
 
+    /** When members were told that a manual or scheduled call-up opened (null = not yet). */
+    @Column(name = "registration_open_announced_at")
+    private Instant registrationOpenAnnouncedAt;
+
     @Column(name = "recurrence_series_id", length = 36)
     private String recurrenceSeriesId;
 
