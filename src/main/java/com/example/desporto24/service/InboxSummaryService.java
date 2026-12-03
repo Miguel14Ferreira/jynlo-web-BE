@@ -122,9 +122,13 @@ public class InboxSummaryService {
             if (m.getCommunity() != null && m.getCommunity().getId() != null) refs.add("community:" + m.getCommunity().getId());
         });
         communities.findByOwnerId(actor.getId()).forEach(c -> refs.add("community:" + c.getId()));
+        // Game chats close at kick-off, so games that started more than two days ago cannot have new messages:
+        // skipping them keeps this badge fast for organisers with a long history of games.
+        java.util.Date recent = java.util.Date.from(java.time.Instant.now().minus(java.time.Duration.ofDays(2)));
         java.util.function.Consumer<Session> session = s -> {
             if (s != null && s.getId() != null && s.getStatus() != com.example.desporto24.enumeration.SessionStatus.CANCELLED
-                    && s.getStatus() != com.example.desporto24.enumeration.SessionStatus.COMPLETED) refs.add("session:" + s.getId());
+                    && s.getStatus() != com.example.desporto24.enumeration.SessionStatus.COMPLETED
+                    && (s.getGameDate() == null || s.getGameDate().after(recent))) refs.add("session:" + s.getId());
         };
         sessions.findByProfileIdOrderByGameDateAsc(actor.getId()).forEach(session);
         participants.findByProfileIdAndStateOrderByJoinedAtAsc(actor.getId(), ParticipantState.ACTIVE)
