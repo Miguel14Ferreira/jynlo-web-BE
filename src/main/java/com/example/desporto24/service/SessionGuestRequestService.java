@@ -751,7 +751,12 @@ public class SessionGuestRequestService {
     /** Safe preview visible only with an organizer-issued secret for members-only games. */
     @Transactional
     public SessionPublicPreviewResponse preview(Long sessionId,String token) {
-        Session session=validLink(sessionId,token);
+        // Read-only: still shown for a few days after kick-off, so confirmed guests can come back and pay
+        // (payment opens after the game). Joining keeps the strict validLink checks.
+        Session session=sessions.findById(sessionId)
+                .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Sessão não encontrada"));
+        verifyToken(session,token);
+        requirePreviewable(session);
         // Links created before the token was kept: remember it the first time it is used.
         if(session.getGuestLinkToken()==null){session.setGuestLinkToken(token);sessions.save(session);}
         return new SessionPublicPreviewResponse(
@@ -805,6 +810,19 @@ public class SessionGuestRequestService {
         verifyToken(session,token);
         requireGuestEligible(session);
         return session;
+    }
+
+    static final java.time.Duration PREVIEW_AFTER_START = java.time.Duration.ofDays(3);
+
+    private void requirePreviewable(Session session){
+        if((session.getAudience()!=SessionAudience.PUBLIC
+                && session.getAudience()!=SessionAudience.COMMUNITY_ONLY)
+                || Boolean.FALSE.equals(session.getEnabled())
+                || session.getGameDate()==null
+                || session.getGameDate().toInstant().plus(PREVIEW_AFTER_START).isBefore(Instant.now())
+                || session.getStatus()==SessionStatus.CANCELLED
+                || (session.getVenue()!=null && session.getVenue().isAdultsOnly()))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Ligação indisponível");
     }
 
     private void requireGuestEligible(Session session){

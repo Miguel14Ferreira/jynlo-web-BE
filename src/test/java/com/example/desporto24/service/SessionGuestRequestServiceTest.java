@@ -133,6 +133,12 @@ class SessionGuestRequestServiceTest {
         assertEquals(7L,service.preview(7L,secret).id());
         session.setEnabled(false);
         assertThrows(ResponseStatusException.class,()->service.preview(7L,secret));
+        // After kick-off confirmed guests come back to pay: the read-only preview stays for a few days.
+        session.setEnabled(true);
+        session.setGameDate(java.util.Date.from(java.time.Instant.now().minus(java.time.Duration.ofHours(1))));
+        assertEquals(7L,service.preview(7L,secret).id());
+        session.setGameDate(java.util.Date.from(java.time.Instant.now().minus(java.time.Duration.ofDays(4))));
+        assertThrows(ResponseStatusException.class,()->service.preview(7L,secret));
     }
     @Test void confirmedMemberSeesApprovedGuestsButNotPrivateNotesOrCancelledNames() {
         Profile monica=new Profile();monica.setId(12L);monica.setUsername("monicagomes");
