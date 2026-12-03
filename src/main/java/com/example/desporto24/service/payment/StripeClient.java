@@ -56,14 +56,16 @@ public class StripeClient {
 
     public boolean enabled() { return !secretKey.isEmpty() && !webhookSecret.isEmpty(); }
 
-    /** A connected account (Accounts v2) that accepts card payments and has its own full Stripe Dashboard. */
+    /** A connected account (Accounts v2) that accepts cards and MB WAY and has its own full Stripe Dashboard. */
     public String createAccount(String email) {
         Map<String, Object> body = new LinkedHashMap<>();
         if (email != null && !email.isBlank()) body.put("contact_email", email.strip());
         body.put("identity", Map.of("country", "PT"));
         body.put("dashboard", "full");
+        // MB WAY is what most people in Portugal pay with: requested from the start, next to cards.
         body.put("configuration", Map.of("merchant", Map.of("capabilities",
-                Map.of("card_payments", Map.of("requested", true)))));
+                Map.of("card_payments", Map.of("requested", true),
+                        "mb_way_payments", Map.of("requested", true)))));
         body.put("defaults", Map.of("currency", "eur",
                 "responsibilities", Map.of("fees_collector", "stripe", "losses_collector", "stripe")));
         return postV2("/core/accounts", body).path("id").asText();
