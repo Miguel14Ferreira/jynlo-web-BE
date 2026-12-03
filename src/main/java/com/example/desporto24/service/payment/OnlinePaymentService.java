@@ -51,6 +51,10 @@ public class OnlinePaymentService {
     /** Optional so older tests can build the service: guests (no account) paying in the app. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.desporto24.repository.session.SessionGuestRequestRepository guestRequests;
+    /** Tournament entry fees share the same webhook. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.context.annotation.Lazy
+    private TournamentOnlinePaymentService tournamentPayments;
 
     public OnlinePaymentService(StripeClient stripe, StripeConnectedAccountRepository accounts,
                                 SessionOnlinePaymentRepository onlinePayments, SessionRepository sessions,
@@ -206,7 +210,9 @@ public class OnlinePaymentService {
                 String checkoutId = object.path("id").asText();
                 String account = event.path("account").asText(null);
                 String intent = object.path("payment_intent").asText(null);
-                if (!venuePayments.markPaid(checkoutId, account, intent)) markPaid(checkoutId, account, intent);
+                if (venuePayments.markPaid(checkoutId, account, intent)) return;
+                if (tournamentPayments != null && tournamentPayments.markPaid(checkoutId, account, intent)) return;
+                markPaid(checkoutId, account, intent);
             }
             // A refund made in Stripe itself (dashboard) is reflected here too, but only when fully refunded.
             case "charge.refunded" -> {
@@ -214,7 +220,9 @@ public class OnlinePaymentService {
                 String intent = object.path("payment_intent").asText(null);
                 String account = event.path("account").asText(null);
                 if (intent == null || intent.isBlank()) return;
-                if (!venuePayments.markRefunded(intent, account)) markRefunded(intent, account);
+                if (venuePayments.markRefunded(intent, account)) return;
+                if (tournamentPayments != null && tournamentPayments.markRefunded(intent, account)) return;
+                markRefunded(intent, account);
             }
             case "account.updated" -> {
                 boolean enabled = object.path("charges_enabled").asBoolean(false);

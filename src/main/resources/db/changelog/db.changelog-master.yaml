@@ -640,3 +640,5 @@ databaseChangeLog:
       file: db/changelog/changes/2026-12-02-stripe-account-mode.yaml
   - include:
       file: db/changelog/changes/2026-12-03-callup-opening-announced.yaml
+  - include:
+      file: db/changelog/changes/2026-12-03-tournament-online-payments.yaml

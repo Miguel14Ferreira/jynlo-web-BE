@@ -41,4 +41,20 @@ public class TournamentPaymentController {
         return service.confirm(communityId, tournamentId, auth.getName(), body == null ? null : body.username(),
                 body == null || body.paid() == null || body.paid());
     }
+
+    /** Player: opens Stripe's payment page for the entry fee. */
+    @PostMapping("/checkout")
+    public com.example.desporto24.service.payment.OnlinePaymentService.Link checkout(
+            @PathVariable Long communityId, @PathVariable Long tournamentId, Authentication auth) {
+        return service.checkout(communityId, tournamentId, auth.getName());
+    }
+
+    public record RefundBody(String username) {}
+
+    /** Organiser: gives back a player's in-app entry fee. */
+    @PostMapping("/refund")
+    public Payments refund(@PathVariable Long communityId, @PathVariable Long tournamentId,
+                           @RequestBody RefundBody body, Authentication auth) {
+        return service.refund(communityId, tournamentId, auth.getName(), body == null ? null : body.username());
+    }
 }

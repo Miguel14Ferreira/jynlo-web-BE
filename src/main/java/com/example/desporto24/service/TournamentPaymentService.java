@@ -32,9 +32,11 @@ import java.util.*;
 @RequiredArgsConstructor
 public class TournamentPaymentService {
     public record Mine(Instant claimedAt, Instant confirmedAt) {}
-    public record Player(String username, String fullName, Instant claimedAt, Instant confirmedAt) {}
+    public record Player(String username, String fullName, Instant claimedAt, Instant confirmedAt, boolean paidOnline) {}
+    /** onlineReady: ONLINE chosen and the receiving organiser's Stripe account can take payments. */
     public record Payments(Integer entryFeeCents, String method, String mbwayPhone, boolean organiser,
-                           boolean participant, Mine mine, int confirmedCount, int playerCount, List<Player> players) {}
+                           boolean participant, Mine mine, int confirmedCount, int playerCount, List<Player> players,
+                           boolean onlineReady, String onlineAccountUsername) {}
 
     private final CommunityTournamentRepository tournaments;
     private final CommunityMemberRepository members;
@@ -50,6 +52,8 @@ public class TournamentPaymentService {
     private NotificationPreferencesService preferences;
     @Autowired(required = false)
     private ApplicationEventPublisher pushEvents;
+    @Autowired(required = false)
+    private com.example.desporto24.service.payment.TournamentOnlinePaymentService online;
 
     private record Access(CommunityTournament tournament, Profile actor, boolean organiser, boolean participant) {}
 
@@ -67,11 +71,18 @@ public class TournamentPaymentService {
             if (setups.existsById(tournamentId)) setups.deleteById(tournamentId);
             return view(access);
         }
-        if (!SessionPaymentService.MBWAY.equals(method) && !SessionPaymentService.IN_PERSON.equals(method)) {
+        boolean inApp = SessionPaymentService.ONLINE.equals(method);
+        if (!SessionPaymentService.MBWAY.equals(method) && !SessionPaymentService.IN_PERSON.equals(method) && !inApp) {
             throw bad("Forma de pagamento inválida");
         }
         if (entryFeeCents != null && (entryFeeCents < 0 || entryFeeCents > 100_000)) {
             throw bad("Indica uma inscrição entre 0 e 1000 €.");
+        }
+        if (inApp) {
+            if (entryFeeCents == null || entryFeeCents < 50) throw bad("Para pagar na app a inscrição tem de ser de pelo menos 0,50 €.");
+            if (online == null || !online.canReceive(access.actor().getUsername())) {
+                throw conflict("Ativa primeiro os pagamentos na app (Editar perfil → Pagamentos na app). O dinheiro vai para a tua conta Stripe.");
+            }
         }
         TournamentPaymentSetup setup = setups.findById(tournamentId).orElseGet(() -> {
             TournamentPaymentSetup fresh = new TournamentPaymentSetup();
@@ -82,6 +93,7 @@ public class TournamentPaymentService {
         setup.setMethod(method);
         setup.setMbwayPhone(SessionPaymentService.MBWAY.equals(method)
                 ? SessionPaymentService.normalisePhone(phone == null ? "" : phone) : null);
+        setup.setOnlineAccountUsername(inApp ? access.actor().getUsername() : null);
         setup.setUpdatedAt(Instant.now());
         setups.save(setup);
         return view(access);
@@ -92,7 +104,9 @@ public class TournamentPaymentService {
     public Payments claim(Long communityId, Long tournamentId, String username, boolean paid) {
         Access access = access(communityId, tournamentId, username);
         if (!access.participant()) throw forbidden("Só quem está inscrito no torneio pode marcar a inscrição como paga.");
-        if (setups.findById(tournamentId).isEmpty()) throw conflict("Este torneio não tem inscrição paga.");
+        var currentSetup = setups.findById(tournamentId).orElse(null);
+        if (currentSetup == null) throw conflict("Este torneio não tem inscrição paga.");
+        if (SessionPaymentService.ONLINE.equals(currentSetup.getMethod())) throw conflict("Este torneio paga-se na app: usa \"Pagar inscrição\".");
         TournamentEntryPayment row = row(tournamentId, access.actor().getId());
         if (row.getConfirmedAt() != null && !paid) throw conflict("O organizador já confirmou o teu pagamento.");
         row.setClaimedAt(paid ? Instant.now() : null);
@@ -121,6 +135,8 @@ public class TournamentPaymentService {
         Optional<TournamentPaymentSetup> setup = setups.findById(tournamentId);
         Map<Long, TournamentEntryPayment> byProfile = new HashMap<>();
         for (TournamentEntryPayment p : payments.findByTournamentId(tournamentId)) byProfile.put(p.getProfileId(), p);
+        boolean inApp = setup.map(x -> SessionPaymentService.ONLINE.equals(x.getMethod())).orElse(false);
+        Set<Long> paidOnline = inApp && online != null && access.organiser() ? online.paidOnline(tournamentId) : Set.of();
         LinkedHashMap<Long, Profile> players = playerProfiles(tournamentId);
         int confirmed = 0;
         List<Player> list = new ArrayList<>();
@@ -129,7 +145,8 @@ public class TournamentPaymentService {
             if (pay != null && pay.getConfirmedAt() != null) confirmed++;
             if (access.organiser()) {
                 list.add(new Player(p.getUsername(), p.getFullName(),
-                        pay == null ? null : pay.getClaimedAt(), pay == null ? null : pay.getConfirmedAt()));
+                        pay == null ? null : pay.getClaimedAt(), pay == null ? null : pay.getConfirmedAt(),
+                        paidOnline.contains(p.getId())));
             }
         }
         TournamentEntryPayment minePay = byProfile.get(access.actor().getId());
@@ -139,7 +156,39 @@ public class TournamentPaymentService {
         return new Payments(setup.map(TournamentPaymentSetup::getEntryFeeCents).orElse(null),
                 setup.map(TournamentPaymentSetup::getMethod).orElse(null),
                 seesPhone ? setup.map(TournamentPaymentSetup::getMbwayPhone).orElse(null) : null,
-                access.organiser(), access.participant(), mine, confirmed, players.size(), list);
+                access.organiser(), access.participant(), mine, confirmed, players.size(), list,
+                inApp && online != null && online.canReceive(setup.get().getOnlineAccountUsername()),
+                access.organiser() && inApp ? setup.get().getOnlineAccountUsername() : null);
+    }
+
+    /** Player in the tournament: Stripe's payment page for their entry fee (MB WAY or card). */
+    @Transactional
+    public com.example.desporto24.service.payment.OnlinePaymentService.Link checkout(
+            Long communityId, Long tournamentId, String username) {
+        Access access = access(communityId, tournamentId, username);
+        if (!access.participant()) throw forbidden("Só quem está inscrito no torneio pode pagar a inscrição.");
+        TournamentPaymentSetup setup = setups.findById(tournamentId).orElse(null);
+        if (setup == null || !SessionPaymentService.ONLINE.equals(setup.getMethod()) || online == null) {
+            throw conflict("Este torneio não recebe pagamentos na app.");
+        }
+        Integer cents = setup.getEntryFeeCents();
+        if (cents == null || cents < 50) throw conflict("Este torneio não tem inscrição definida.");
+        TournamentEntryPayment mine = payments.findByTournamentIdAndProfileId(tournamentId, access.actor().getId()).orElse(null);
+        if (mine != null && mine.getConfirmedAt() != null) throw conflict("Já pagaste a inscrição.");
+        return online.checkout(communityId, tournamentId, access.tournament().getName(), access.actor().getId(),
+                cents, setup.getOnlineAccountUsername());
+    }
+
+    /** Organiser: gives back a player's in-app entry fee (Stripe's fee is not returned). */
+    @Transactional
+    public Payments refund(Long communityId, Long tournamentId, String username, String playerUsername) {
+        Access access = access(communityId, tournamentId, username);
+        if (!access.organiser()) throw forbidden("Só quem organiza o torneio pode devolver pagamentos.");
+        if (online == null) throw conflict("Os pagamentos na app não estão ativos.");
+        Profile player = profiles.findUserByUsername(playerUsername == null ? "" : playerUsername)
+                .orElseThrow(() -> bad("Jogador não encontrado."));
+        online.refundPlayer(tournamentId, player.getId());
+        return view(access);
     }
 
     /** Individual participants and team players, each person once. */

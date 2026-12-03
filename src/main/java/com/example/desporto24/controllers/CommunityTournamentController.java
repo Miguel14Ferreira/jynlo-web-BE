@@ -43,12 +43,20 @@ public class CommunityTournamentController {
                 .body(tournamentService.create(communityId, authentication.getName(), request));
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.service.payment.TournamentOnlinePaymentService tournamentOnlinePayments;
+
     @DeleteMapping("/{tournamentId}")
     public ResponseEntity<Void> delete(
             @PathVariable Long communityId,
             @PathVariable Long tournamentId,
             Authentication authentication) {
         tournamentService.delete(communityId, tournamentId, authentication.getName());
+        // Entry fees paid in the app go back to the players (best effort; failures stay in Stripe's dashboard).
+        if (tournamentOnlinePayments != null) {
+            try { tournamentOnlinePayments.refundTournament(tournamentId); }
+            catch (RuntimeException ignored) { /* never block deleting */ }
+        }
         return ResponseEntity.noContent().build();
     }
 

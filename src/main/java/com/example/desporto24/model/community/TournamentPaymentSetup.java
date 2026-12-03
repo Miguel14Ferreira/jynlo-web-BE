@@ -26,4 +26,8 @@ public class TournamentPaymentSetup {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    /** ONLINE: whose Stripe account receives the entry fees (the organiser who chose it). */
+    @Column(name = "online_account_username", length = 80)
+    private String onlineAccountUsername;
 }
