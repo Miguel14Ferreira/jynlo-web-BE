@@ -150,7 +150,72 @@ public class TournamentPaymentService {
         TournamentEntryPayment row = row(tournamentId, player.getId());
         row.setConfirmedAt(paid ? Instant.now() : null);
         payments.save(row);
+        if (paid) notifyIfAllPaid(tournamentId, access.actor().getId());
         return view(access);
+    }
+
+    /**
+     * "Todos pagaram": tells the tournament organisers once, when the last player (or, for team tournaments
+     * paid in the app, the last team) has paid. excludeProfileId: whoever just did it themselves.
+     */
+    @Transactional
+    public void notifyIfAllPaid(Long tournamentId, Long excludeProfileId) {
+        try {
+            TournamentPaymentSetup setup = setups.findById(tournamentId).orElse(null);
+            CommunityTournament tournament = tournaments.findById(tournamentId).orElse(null);
+            if (setup == null || tournament == null || tournament.getCommunity() == null
+                    || setup.getAllPaidNotifiedAt() != null || setup.getMethod() == null
+                    || setup.getEntryFeeCents() == null || setup.getEntryFeeCents() <= 0) return;
+            int total;
+            boolean everyone;
+            String who;
+            if (SessionPaymentService.ONLINE.equals(setup.getMethod()) && perTeam(tournament)) {
+                var all = teams(tournamentId);
+                total = all.size();
+                everyone = all.stream().allMatch(t -> t.getEntryPaidAt() != null);
+                who = total == 1 ? "A equipa" : "As " + total + " equipas";
+            } else {
+                Map<Long, TournamentEntryPayment> byProfile = new HashMap<>();
+                for (TournamentEntryPayment p : payments.findByTournamentId(tournamentId)) byProfile.put(p.getProfileId(), p);
+                var players = playerProfiles(tournamentId).keySet();
+                total = players.size();
+                everyone = players.stream().allMatch(id -> byProfile.get(id) != null && byProfile.get(id).getConfirmedAt() != null);
+                who = total == 1 ? "O jogador" : "Os " + total + " jogadores";
+            }
+            if (total == 0 || !everyone) return;
+            setup.setAllPaidNotifiedAt(Instant.now());
+            setups.save(setup);
+            String name = tournament.getName() == null || tournament.getName().isBlank() ? "torneio" : tournament.getName().strip();
+            String message = who + " de " + name + (total == 1 ? " já pagou" : " já pagaram") + " a inscrição.";
+            Long communityId = tournament.getCommunity().getId();
+            if (notifications == null) return;
+            for (var m : members.findByCommunityIdOrderByJoinedAtAsc(communityId)) {
+                if (m.getRole() != CommunityRole.OWNER && m.getRole() != CommunityRole.ADMIN) continue;
+                if (m.getProfile() == null || m.getProfile().getUsername() == null) continue;
+                if (excludeProfileId != null && m.getProfile().getId().equals(excludeProfileId)) continue;
+                Notifications n = new Notifications();
+                n.setUsername(m.getProfile().getUsername());
+                n.setSubject("Todos pagaram 🎉");
+                n.setMessage(message);
+                n.setGreeting("");
+                n.setSignature("");
+                n.setCreatedAt(Instant.now().toString());
+                n.setNormalMessage(true);
+                n.setType(NotificationType.PAYMENTS_COMPLETE);
+                n.setCommunityId(communityId);
+                n.setCompetitionTournamentId(tournamentId);
+                n.setRead(false);
+                if (preferences != null && !preferences.allowsInApp(n.getUsername(), n)) continue;
+                Notifications saved = notifications.save(n);
+                if (pushEvents != null && saved != null && saved.getId() != null) {
+                    pushEvents.publishEvent(new MobilePushDeliveryService.StoredNotification(
+                            saved.getUsername(), saved.getId(), NotificationType.PAYMENTS_COMPLETE.name(), null, null, null, true));
+                }
+            }
+        } catch (RuntimeException failed) {
+            org.slf4j.LoggerFactory.getLogger(TournamentPaymentService.class)
+                    .warn("All-paid notification failed for tournament {}", tournamentId, failed);
+        }
     }
 
     private Payments view(Access access) {

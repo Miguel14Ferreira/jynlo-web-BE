@@ -33,6 +33,8 @@ public enum NotificationType {
     TOURNAMENT_LEADER,
     /** The organiser asked players who have not paid yet to pay. */
     PAYMENT_REMINDER,
+    /** Organiser: every player (or team) of a paid game or tournament has paid. Sent once. */
+    PAYMENTS_COMPLETE,
     /** A new public game near the recipient's chosen place (opt-in). */
     NEARBY_SESSION,
     /** A member of a group or community asked who can play at some proposed times. */

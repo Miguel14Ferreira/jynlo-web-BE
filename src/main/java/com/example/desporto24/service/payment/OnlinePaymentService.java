@@ -55,6 +55,9 @@ public class OnlinePaymentService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     @org.springframework.context.annotation.Lazy
     private TournamentOnlinePaymentService tournamentPayments;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.context.annotation.Lazy
+    private com.example.desporto24.service.SessionPaymentService sessionPayments;
 
     public OnlinePaymentService(StripeClient stripe, StripeConnectedAccountRepository accounts,
                                 SessionOnlinePaymentRepository onlinePayments, SessionRepository sessions,
@@ -251,6 +254,7 @@ public class OnlinePaymentService {
         onlinePayments.save(row);
         if (row.getGuestRequestId() != null) {
             markGuest(row.getGuestRequestId(), now);
+            if (sessionPayments != null) sessionPayments.notifyIfAllPaid(row.getSessionId());
             return;
         }
         SessionParticipantPayment payment = participantPayments.findById(row.getParticipantId()).orElseGet(() -> {
@@ -261,6 +265,7 @@ public class OnlinePaymentService {
         if (payment.getClaimedAt() == null) payment.setClaimedAt(now);
         if (payment.getConfirmedAt() == null) payment.setConfirmedAt(now);
         participantPayments.save(payment);
+        if (sessionPayments != null) sessionPayments.notifyIfAllPaid(row.getSessionId());
     }
 
     /**

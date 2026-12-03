@@ -37,4 +37,8 @@ public class TournamentPaymentSetup {
 
     @Column(name = "iban_holder", length = 70)
     private String ibanHolder;
+
+    /** When the organiser was told that everyone has paid (sent once). */
+    @Column(name = "all_paid_notified_at")
+    private Instant allPaidNotifiedAt;
 }

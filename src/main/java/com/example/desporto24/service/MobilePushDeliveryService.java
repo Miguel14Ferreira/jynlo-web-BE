@@ -330,6 +330,7 @@ public class MobilePushDeliveryService {
         if (category == null) return new String[]{"Jynlo", "You have a new notification."};
         return switch (category) {
             case "PAYMENT_REMINDER" -> new String[]{"Payment due", "The organiser reminds you that a game is still unpaid."};
+            case "PAYMENTS_COMPLETE" -> new String[]{"Everyone has paid 🎉", "Every player has paid. Open Jynlo to see the details."};
             case "TOURNAMENT_RESULT" -> new String[]{"Tournament result", "A result was recorded for one of your games."};
             case "TOURNAMENT_LEADER" -> new String[]{"Standings changed", "There is a new leader in a tournament you play in."};
             case "AVAILABILITY_REQUEST" -> new String[]{"Who can play?", "Someone wants to set up a game. Open Jynlo and say when you can."};
@@ -370,6 +371,7 @@ public class MobilePushDeliveryService {
         if (category == null) return new String[]{"Jynlo", "Tens uma nova notificação."};
         return switch (category) {
             case "PAYMENT_REMINDER" -> new String[]{"Pagamento em falta", "O organizador lembra que falta pagares um jogo."};
+            case "PAYMENTS_COMPLETE" -> new String[]{"Todos pagaram 🎉", "Já está tudo pago. Abre a Jynlo para ver os detalhes."};
             case "TOURNAMENT_RESULT" -> new String[]{"Resultado do torneio", "Foi registado um resultado de um jogo teu."};
             case "TOURNAMENT_LEADER" -> new String[]{"Mudança na classificação", "Há um novo líder num torneio em que jogas."};
             case "AVAILABILITY_REQUEST" -> new String[]{"Quem pode?", "Alguém quer marcar um jogo. Abre a Jynlo e diz quando podes."};

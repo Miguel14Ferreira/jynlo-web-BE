@@ -116,6 +116,25 @@ class SessionPaymentServiceTest {
     }
 
     @Test
+    void organiserIsToldOnceWhenEveryoneHasPaid() {
+        var notifications = mock(com.example.desporto24.repository.NotificationsRepository.class);
+        when(notifications.save(any())).thenAnswer(i -> i.getArgument(0));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "notifications", notifications);
+        service.setMethod(7L, "ana", "MBWAY", "912345678");
+        service.confirm(7L, "ana", "rui", true);
+        verify(notifications, never()).save(any());
+        service.confirm(7L, "ana", "bea", true);
+        var captor = org.mockito.ArgumentCaptor.forClass(com.example.desporto24.register.Notifications.Notifications.class);
+        verify(notifications, times(1)).save(captor.capture());
+        assertEquals("ana", captor.getValue().getUsername());
+        assertEquals(com.example.desporto24.enumeration.NotificationType.PAYMENTS_COMPLETE, captor.getValue().getType());
+        assertTrue(captor.getValue().getMessage().contains("Os 2 jogadores"), captor.getValue().getMessage());
+        service.confirm(7L, "ana", "bea", false);
+        service.confirm(7L, "ana", "bea", true);
+        verify(notifications, times(1)).save(any());
+    }
+
+    @Test
     void reminderGoesOnlyToUnconfirmedPlayersAndNotTwiceIn12Hours() {
         var notifications = mock(com.example.desporto24.repository.NotificationsRepository.class);
         when(notifications.save(any())).thenAnswer(i -> i.getArgument(0));

@@ -262,6 +262,7 @@ public class SessionPaymentService {
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Jogador não inscrito nesta sessão"));
             guest.setPaidConfirmedAt(paid ? (guest.getPaidConfirmedAt() == null ? Instant.now() : guest.getPaidConfirmedAt()) : null);
             guestRequests.save(guest);
+            if (paid) notifyIfAllPaid(sessionId);
             return view(access);
         }
         SessionParticipant player = active(sessionId).stream()
@@ -277,6 +278,7 @@ public class SessionPaymentService {
         });
         row.setConfirmedAt(paid ? (row.getConfirmedAt() == null ? Instant.now() : row.getConfirmedAt()) : null);
         save(row);
+        if (paid) notifyIfAllPaid(sessionId);
         return view(access);
     }
 
@@ -311,6 +313,7 @@ public class SessionPaymentService {
             row.setConfirmedAt(paid ? now : null);
             save(row);
         }
+        if (paid) notifyIfAllPaid(sessionId);
         return view(access);
     }
 
@@ -425,6 +428,42 @@ public class SessionPaymentService {
                 showsDetails ? setup.getIban() : null, showsDetails ? setup.getIbanHolder() : null);
     }
 
+    /**
+     * "Todos pagaram": tells the organiser once, when the last player or guest of a paid game is marked paid
+     * (in the app, or by the organiser for MB WAY, transfer or in person). Never fails the payment itself.
+     */
+    @Transactional
+    public void notifyIfAllPaid(Long sessionId) {
+        try {
+            Session session = sessions.findById(sessionId).orElse(null);
+            var setup = setups.findById(sessionId).orElse(null);
+            if (session == null || setup == null || setup.getAllPaidNotifiedAt() != null
+                    || session.getPriceAmount() == null || session.getPriceAmount().signum() <= 0) return;
+            List<SessionParticipant> players = active(sessionId).stream()
+                    .filter(p -> p.getProfile() != null && !isOrganiser(session, p.getProfile())).toList();
+            var guests = approvedGuests(sessionId);
+            int total = players.size() + guests.size();
+            if (total == 0) return;
+            Map<Long, SessionParticipantPayment> rows = payments
+                    .findAllById(players.stream().map(SessionParticipant::getId).toList())
+                    .stream().collect(Collectors.toMap(SessionParticipantPayment::getParticipantId, Function.identity()));
+            boolean everyone = players.stream().allMatch(p -> rows.containsKey(p.getId()) && rows.get(p.getId()).getConfirmedAt() != null)
+                    && guests.stream().allMatch(g -> g.getPaidConfirmedAt() != null);
+            if (!everyone) return;
+            setup.setAllPaidNotifiedAt(Instant.now());
+            setups.save(setup);
+            String when = session.getGameDate() == null ? "" : " de " + com.example.desporto24.service.SessionReminderService
+                    .whenLabel(session.getGameDate().toInstant(), Instant.now()).toLowerCase(java.util.Locale.ROOT);
+            notify(session.getProfile(), session, "Todos pagaram 🎉",
+                    (total == 1 ? "O jogador do " : "Os " + total + " jogadores do ") + sport(session) + when
+                            + (total == 1 ? " já pagou " : " já pagaram ") + amountLabel(session.getPriceAmount()) + ".",
+                    com.example.desporto24.enumeration.NotificationType.PAYMENTS_COMPLETE);
+        } catch (RuntimeException failed) {
+            org.slf4j.LoggerFactory.getLogger(SessionPaymentService.class)
+                    .warn("All-paid notification failed for session {}", sessionId, failed);
+        }
+    }
+
     /** Players pay after the game (1h15 after the start), in the app or by MB WAY, so only people who played pay. */
     public static final java.time.Duration PAY_AFTER_START = java.time.Duration.ofMinutes(75);
 
@@ -439,6 +478,11 @@ public class SessionPaymentService {
     }
 
     private void notify(Profile recipient, Session session, String subject, String message) {
+        notify(recipient, session, subject, message, com.example.desporto24.enumeration.NotificationType.PAYMENT_REMINDER);
+    }
+
+    private void notify(Profile recipient, Session session, String subject, String message,
+                        com.example.desporto24.enumeration.NotificationType type) {
         if (notifications == null || recipient == null || recipient.getUsername() == null) return;
         var notification = new com.example.desporto24.register.Notifications.Notifications();
         notification.setUsername(recipient.getUsername());
@@ -452,7 +496,7 @@ public class SessionPaymentService {
         notification.setSessionInvite(false);
         notification.setNormalMessage(false);
         notification.setToken(null);
-        notification.setType(com.example.desporto24.enumeration.NotificationType.PAYMENT_REMINDER);
+        notification.setType(type);
         notification.setSessionId(session.getId());
         notification.setRead(false);
         if (preferences != null && !preferences.allowsInApp(recipient.getUsername(), notification)) return;

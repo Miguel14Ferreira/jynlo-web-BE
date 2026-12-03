@@ -37,6 +37,9 @@ public class TournamentOnlinePaymentService {
     private com.example.desporto24.repository.community.CommunityTournamentTeamRepository teams;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.desporto24.repository.community.CommunityTournamentParticipantRepository participants;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.context.annotation.Lazy
+    private com.example.desporto24.service.TournamentPaymentService tournamentPayments;
 
     public TournamentOnlinePaymentService(StripeClient stripe, StripeConnectedAccountRepository accounts,
                                           TournamentOnlinePaymentRepository onlinePayments,
@@ -107,6 +110,7 @@ public class TournamentOnlinePaymentService {
             if (teams != null) teams.findById(row.getTeamId()).ifPresent(t -> {
                 if (t.getEntryPaidAt() == null) { t.setEntryPaidAt(now); teams.save(t); }
             });
+            if (tournamentPayments != null) tournamentPayments.notifyIfAllPaid(row.getTournamentId(), null);
             return true;
         }
         TournamentEntryPayment entry = entry(row.getTournamentId(), row.getProfileId());
@@ -121,6 +125,7 @@ public class TournamentOnlinePaymentService {
                         participants.save(p);
                     }
                 });
+        if (tournamentPayments != null) tournamentPayments.notifyIfAllPaid(row.getTournamentId(), null);
         return true;
     }
 
