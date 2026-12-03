@@ -823,10 +823,12 @@ public class SessionGuestRequestService {
                 || session.getStatus()==SessionStatus.CANCELLED
                 || (session.getVenue()!=null && session.getVenue().isAdultsOnly()))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Ligação indisponível");
-        // In-app payments: once every confirmed guest has paid there is nothing left to do here, so the link closes.
-        if(!session.getGameDate().toInstant().isAfter(Instant.now()) && paymentSetups!=null){
+        // Paid games: once every confirmed guest is paid (in the app, or marked paid by the organiser for
+        // MB WAY / in person) there is nothing left to do here, so the link closes before the 3 days.
+        if(!session.getGameDate().toInstant().isAfter(Instant.now()) && paymentSetups!=null
+                && session.getPriceAmount()!=null && session.getPriceAmount().signum()>0){
             var setup=paymentSetups.findById(session.getId()).orElse(null);
-            if(setup!=null && SessionPaymentService.ONLINE.equals(setup.getMethod())
+            if(setup!=null && setup.getMethod()!=null
                     && requests.findBySessionIdAndStatusOrderByCreatedAtAsc(session.getId(),SessionGuestRequest.State.APPROVED)
                         .stream().noneMatch(r->r.getPaidConfirmedAt()==null))
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Ligação indisponível");
