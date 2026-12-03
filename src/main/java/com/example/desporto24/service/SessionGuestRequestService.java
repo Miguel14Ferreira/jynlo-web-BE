@@ -173,7 +173,7 @@ public class SessionGuestRequestService {
 
     @Transactional(readOnly=true)
     public GuestRoster roster(Long sessionId,String token) {
-        Session session=validLink(sessionId,token);
+        Session session=readableLink(sessionId,token);
         Community group=historicalCommunity(session);
         if (group == null) return new GuestRoster(sessionId, null, List.of());
         var claimed = historicalLinkRepository.findByCommunityIdAndStatus(group.getId(),"ACCEPTED")
@@ -253,7 +253,7 @@ public class SessionGuestRequestService {
      */
     @Transactional(readOnly=true)
     public List<ConfirmedPlayer> confirmedPlayers(Long sessionId,String token) {
-        Session session=validLink(sessionId,token);
+        Session session=readableLink(sessionId,token);
         // Members appear with the name the group knows them by ("Ferreirinha"), plus their @username.
         java.util.Map<Long,String> communityNames=new java.util.HashMap<>();
         Community group=historicalCommunity(session);
@@ -753,10 +753,7 @@ public class SessionGuestRequestService {
     public SessionPublicPreviewResponse preview(Long sessionId,String token) {
         // Read-only: still shown for a few days after kick-off, so confirmed guests can come back and pay
         // (payment opens after the game). Joining keeps the strict validLink checks.
-        Session session=sessions.findById(sessionId)
-                .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Sessão não encontrada"));
-        verifyToken(session,token);
-        requirePreviewable(session);
+        Session session=readableLink(sessionId,token);
         // Links created before the token was kept: remember it the first time it is used.
         if(session.getGuestLinkToken()==null){session.setGuestLinkToken(token);sessions.save(session);}
         return new SessionPublicPreviewResponse(
@@ -802,6 +799,15 @@ public class SessionGuestRequestService {
         return lat!=null && lon!=null && Double.isFinite(lat) && Double.isFinite(lon)
                 && Math.abs(lat)<=90 && Math.abs(lon)<=180
                 && !(lat==0d && lon==0d);
+    }
+
+    /** Read-only pages of the invitation (game, who's going): also a few days after kick-off. */
+    private Session readableLink(Long sessionId,String token) {
+        Session session=sessions.findById(sessionId)
+                .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Sessão não encontrada"));
+        verifyToken(session,token);
+        requirePreviewable(session);
+        return session;
     }
 
     private Session validLink(Long sessionId,String token) {
