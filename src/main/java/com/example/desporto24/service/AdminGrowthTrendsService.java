@@ -39,6 +39,7 @@ public class AdminGrowthTrendsService {
                 SELECT date_trunc('week', join_date)::date AS week_start, COUNT(*) AS total
                 FROM desporto24.profile
                 WHERE join_date >= ? AND join_date <= ?
+                  AND NOT review_account
                   AND (email IS NULL OR lower(email) NOT LIKE '%@deleted.invalid')
                 GROUP BY 1
                 """, since, now);

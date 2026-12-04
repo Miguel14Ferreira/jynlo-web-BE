@@ -164,6 +164,7 @@ public class GoogleAuthenticationService {
         profile.setEnabled(true);
         profile.setMFA(false);
         profile.setGoogleSubject(identity.subject());
+        profile.setReviewAccount(QaAccounts.looksLikeStoreReviewer(identity.email()));
         profile.setRole(Role.ROLE_USER.name());
         profile.setAuthorities(Role.ROLE_USER.getAuthorities());
         profile.setStatusId(Status.OFFLINE);

@@ -60,6 +60,10 @@ public class Profile implements Serializable {
     @Column(name = "google_subject", unique = true)
     private String googleSubject;
 
+    /** Google Play / App Store automated test devices: they can use the app, but stay out of suggestions and statistics. */
+    @Column(name = "review_account", nullable = false)
+    private boolean reviewAccount;
+
     /** Stable "Sign in with Apple" user id (the token's sub claim). */
     @Column(name = "apple_subject", unique = true)
     private String appleSubject;
