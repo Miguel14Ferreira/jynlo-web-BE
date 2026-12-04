@@ -55,6 +55,8 @@ public class SessionTeamSuggestionService {
     private com.example.desporto24.repository.community.CommunityHistoricalPlayerLinkRepository historicalLinks;
 
     @Transactional
+    static final int MIN_PLAYERS_FOR_TEAMS = 4;
+
     public SessionTeamSuggestionResponse confirm(Long sessionId, String username) {
         return confirm(sessionId, username, "FORM");
     }
@@ -182,9 +184,11 @@ public class SessionTeamSuggestionService {
         int maxParticipants = session.getMaxParticipants() == null ? 0 : session.getMaxParticipants();
         int external=session.getExternalConfirmedParticipants()==null?0:
                 session.getExternalConfirmedParticipants();
-        if (participants.size()+guests.size()!=maxParticipants ||
-                external!=guests.size()) {
-            throw new IllegalStateException("A sessão tem de estar cheia com participantes identificados para gerar equipas");
+        // Teams can be made before the game fills up (from 4 identified players); whoever joins later
+        // stays without a team until the organiser makes the teams again.
+        int identified=participants.size()+guests.size();
+        if (identified<MIN_PLAYERS_FOR_TEAMS || identified>maxParticipants || external!=guests.size()) {
+            throw new IllegalStateException("São precisos pelo menos 4 jogadores confirmados e identificados para fazer equipas");
         }
         if ("RANDOM".equals(source) || "MANUAL".equals(source)) {
             List<SessionTeamPlayerResponse> shuffled = new ArrayList<>();
