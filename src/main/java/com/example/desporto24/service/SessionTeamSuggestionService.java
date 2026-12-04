@@ -54,9 +54,9 @@ public class SessionTeamSuggestionService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.desporto24.repository.community.CommunityHistoricalPlayerLinkRepository historicalLinks;
 
-    @Transactional
     static final int MIN_PLAYERS_FOR_TEAMS = 4;
 
+    @Transactional
     public SessionTeamSuggestionResponse confirm(Long sessionId, String username) {
         return confirm(sessionId, username, "FORM");
     }
