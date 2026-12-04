@@ -77,6 +77,7 @@ public class AdminRecentAccountsService {
             Profile p = list.get(i);
             Instant joined = p.getJoinDate() == null ? null : p.getJoinDate().toInstant();
             List<String> flags = new ArrayList<>();
+            if (p.isReviewAccount()) flags.add("TESTE_DA_LOJA");
             String email = p.getEmail() == null ? "" : p.getEmail().trim().toLowerCase(Locale.ROOT);
             if (GENERATED_EMAIL.matcher(email).matches()) flags.add("EMAIL_PADRAO_ALEATORIO");
             if (!Boolean.TRUE.equals(p.getEnabled())) flags.add("EMAIL_NAO_CONFIRMADO");

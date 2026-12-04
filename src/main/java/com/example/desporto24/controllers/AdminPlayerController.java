@@ -77,7 +77,7 @@ public class AdminPlayerController {
                         profile.getId(), profile.getUsername(), profile.getFullName(),
                         profile.getNickname(), profile.getRole(),
                         profile.getEnabled(), profile.getNotLocked(), profile.getModerationSuspendedAt(),
-                        profile.getEmail(), profile.getJoinDate()))
+                        profile.getEmail(), profile.getJoinDate(), profile.isReviewAccount()))
                 .toList();
         return new PlayerSearchResponse(players, page, results.hasNext());
     }
@@ -113,6 +113,8 @@ public class AdminPlayerController {
             // Admins only (class-level guard): the email the account was registered with, for support.
             String email,
             // When the account was created: the list is newest first.
-            java.util.Date joinDate) {}
+            java.util.Date joinDate,
+            // Store review robot (Google Play pre-launch etc.): hidden from players, shown as «Teste da loja».
+            boolean reviewAccount) {}
     public record PlayerSearchResponse(List<PlayerSummary> players, int page, boolean hasMore) {}
 }
