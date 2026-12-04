@@ -77,6 +77,7 @@ public class AuthenticationServiceImpl implements AuthenticationService {
 
     private static final SecureRandom MFA_CODE_RANDOM = new SecureRandom();
     private static final int MFA_CODE_BOUND = 1_000_000;
+    private static final java.time.Duration MFA_RENEWAL_GRACE = java.time.Duration.ofMinutes(15);
     private static final String USER_ID_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     private static final int USER_ID_LENGTH = 10;
     private static final String TERMS_VERSION = "2026-10-01";
@@ -311,7 +312,16 @@ public class AuthenticationServiceImpl implements AuthenticationService {
     public LoginResponse resendMfa(String challengeId) {
         MFAVerification previousChallenge = mfaVerificationService.getByChallengeId(challengeId)
                 .orElseThrow(() -> new SMSNotFoundException(SMS_FAIL));
-        validateMfaCodeExpiryAndConfirmation(previousChallenge);
+        // «Tentar novamente» is offered once the 5-minute window runs out, so an expired challenge
+        // may still be renewed for a short grace period; after that the password is asked again.
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        LocalDateTime renewableSince = now.minus(MFA_RENEWAL_GRACE);
+        if (previousChallenge.getConfirmedAt() != null) {
+            throw new SMSAlreadyConfirmedException(SMS_FAIL);
+        }
+        if (previousChallenge.getExpiredAt().isBefore(renewableSince)) {
+            throw new SMSExpiredException(SMS_ALREADY_CONFIRMED);
+        }
 
         Profile profile = profileRepository.findUserByUsername(previousChallenge.getPerfil())
                 .orElseThrow(() -> new UserNotFoundException(NO_USER_FOUND_BY_USERNAME));
@@ -333,8 +343,8 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         }
         // Single-use rotation: both concurrent resend requests cannot mint
         // a usable challenge from the same predecessor.
-        if (!mfaVerificationService.confirmIfPending(
-                previousChallenge.getChallengeId(), LocalDateTime.now(ZoneOffset.UTC))) {
+        if (!mfaVerificationService.retireForRenewal(
+                previousChallenge.getChallengeId(), now, renewableSince)) {
             throw new SMSAlreadyConfirmedException(SMS_ALREADY_CONFIRMED);
         }
 

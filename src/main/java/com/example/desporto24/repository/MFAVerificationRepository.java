@@ -26,5 +26,19 @@ public interface MFAVerificationRepository extends JpaRepository<MFAVerification
     int confirmIfPending(@Param("challengeId") String challengeId,
                          @Param("confirmedAt") LocalDateTime confirmedAt);
 
+    /** Retires a pending challenge so a fresh one can replace it, even shortly after it expired. */
+    @Transactional
+    @Modifying
+    @Query("""
+            update MFAVerification m
+               set m.confirmedAt = :retiredAt
+             where m.challengeId = :challengeId
+               and m.confirmedAt is null
+               and m.expiredAt >= :expiredNoEarlierThan
+            """)
+    int retireForRenewal(@Param("challengeId") String challengeId,
+                         @Param("retiredAt") LocalDateTime retiredAt,
+                         @Param("expiredNoEarlierThan") LocalDateTime expiredNoEarlierThan);
+
     long deleteByPerfil(String perfil);
 }

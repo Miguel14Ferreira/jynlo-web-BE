@@ -799,7 +799,7 @@ class AuthenticationServiceImplTest {
                 .thenReturn(Optional.of(first));
         when(profileRepository.findUserByUsername(TEST_USERNAME))
                 .thenReturn(Optional.of(profile));
-        when(mfaVerificationService.confirmIfPending(eq(TEST_CHALLENGE_ID), any()))
+        when(mfaVerificationService.retireForRenewal(eq(TEST_CHALLENGE_ID), any(), any()))
                 .thenReturn(true);
 
         LoginResponse rotated = service().resendMfa(TEST_CHALLENGE_ID);
@@ -808,7 +808,7 @@ class AuthenticationServiceImplTest {
         assertNotNull(rotated.challengeId());
         assertNotEquals(TEST_CHALLENGE_ID, rotated.challengeId());
         assertNull(rotated.token());
-        verify(mfaVerificationService).confirmIfPending(eq(TEST_CHALLENGE_ID), any());
+        verify(mfaVerificationService).retireForRenewal(eq(TEST_CHALLENGE_ID), any(), any());
         verify(mfaVerificationService).saveConfirmationMFA(argThat(challenge ->
                 rotated.challengeId().equals(challenge.getChallengeId())));
     }
@@ -826,7 +826,7 @@ class AuthenticationServiceImplTest {
                 .thenReturn(Optional.of(second));
         when(profileRepository.findUserByUsername(TEST_USERNAME))
                 .thenReturn(Optional.of(profile));
-        when(mfaVerificationService.confirmIfPending(eq(TEST_CHALLENGE_ID), any()))
+        when(mfaVerificationService.retireForRenewal(eq(TEST_CHALLENGE_ID), any(), any()))
                 .thenReturn(true);
         AuthenticationServiceImpl instance = service();
 
@@ -836,7 +836,32 @@ class AuthenticationServiceImplTest {
 
         assertEquals(HttpStatus.TOO_MANY_REQUESTS, blocked.getStatusCode());
         verify(mfaVerificationService, times(1)).saveConfirmationMFA(any(MFAVerification.class));
-        verify(mfaVerificationService, times(1)).confirmIfPending(anyString(), any());
+        verify(mfaVerificationService, times(1)).retireForRenewal(anyString(), any(), any());
+    }
+
+    @Test
+    void recentlyExpiredMfaChallengeCanBeRenewed() {
+        MFAVerification expired = challenge(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(2));
+        Profile profile = activeProfile(true);
+        profile.setMfaSecret(AES.encryptString("JBSWY3DPEHPK3PXP", profile.getUserId()));
+        when(mfaVerificationService.getByChallengeId(TEST_CHALLENGE_ID)).thenReturn(Optional.of(expired));
+        when(profileRepository.findUserByUsername(TEST_USERNAME)).thenReturn(Optional.of(profile));
+        when(mfaVerificationService.retireForRenewal(eq(TEST_CHALLENGE_ID), any(), any())).thenReturn(true);
+
+        LoginResponse rotated = service().resendMfa(TEST_CHALLENGE_ID);
+
+        assertTrue(rotated.mfaRequired());
+        assertNotEquals(TEST_CHALLENGE_ID, rotated.challengeId());
+    }
+
+    @Test
+    void longExpiredMfaChallengeAsksForTheLoginAgain() {
+        MFAVerification old = challenge(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(20));
+        when(mfaVerificationService.getByChallengeId(TEST_CHALLENGE_ID)).thenReturn(Optional.of(old));
+
+        assertThrows(SMSExpiredException.class, () -> service().resendMfa(TEST_CHALLENGE_ID));
+
+        verify(mfaVerificationService, never()).saveConfirmationMFA(any(MFAVerification.class));
     }
 
     @Test

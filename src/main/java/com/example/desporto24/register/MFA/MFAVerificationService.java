@@ -28,4 +28,8 @@ public class MFAVerificationService {
     public boolean confirmIfPending(String challengeId, LocalDateTime confirmedAt) {
         return repository.confirmIfPending(challengeId, confirmedAt) == 1;
     }
+
+    public boolean retireForRenewal(String challengeId, LocalDateTime retiredAt, LocalDateTime expiredNoEarlierThan) {
+        return repository.retireForRenewal(challengeId, retiredAt, expiredNoEarlierThan) == 1;
+    }
 }
