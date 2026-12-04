@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminPlatformOverviewController {
     private final AdminPlatformOverviewService service;
     private final AdminGrowthTrendsService trendsService;
+    private final com.example.desporto24.service.AdminGuestFunnelService guestFunnel;
 
     @GetMapping("/venue-gps-review")
     public AdminPlatformOverviewService.VenueGpsReviewPage missingGpsReview(
@@ -33,6 +34,13 @@ public class AdminPlatformOverviewController {
     @GetMapping("/activity")
     public AdminGrowthTrendsService.ActivityTrends activity() {
         return trendsService.activity();
+    }
+
+    /** Guests confirmed through invitation links: how many return and how many create an account (counts only). */
+    @GetMapping("/guest-funnel")
+    public com.example.desporto24.service.AdminGuestFunnelService.GuestFunnel guestFunnel(
+            @RequestParam(defaultValue = "60") int days) {
+        return guestFunnel.funnel(days);
     }
 
     @GetMapping("/trends")
