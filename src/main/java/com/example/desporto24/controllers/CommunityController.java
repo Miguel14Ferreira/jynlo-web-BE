@@ -33,7 +33,7 @@ public class CommunityController {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.desporto24.service.ai.RankingImageReader rankingImageReader;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.desporto24.service.MyLeagueService myLeagueService;
 
     /** Whether reading a ranking from a screenshot/photo is switched on (needs the AI key). */
@@ -81,6 +81,7 @@ public class CommunityController {
 
     @GetMapping("/my-league")
     public ResponseEntity<MyLeagueResponse> myLeague(Authentication authentication) {
+        if (myLeagueService == null) return ResponseEntity.noContent().build();
         return myLeagueService.myLeague(authentication.getName())
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.noContent().build());
