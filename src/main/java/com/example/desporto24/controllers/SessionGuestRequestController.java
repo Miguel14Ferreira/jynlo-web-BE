@@ -100,6 +100,12 @@ public class SessionGuestRequestController {
             @RequestBody SessionGuestRequestService.ReceiptInput body){
         return guests.payment(sessionId,body);
     }
+    @PostMapping("/guest-requests/history")
+    public SessionGuestRequestService.GuestHistory history(
+            @PathVariable Long sessionId,
+            @RequestBody SessionGuestRequestService.ReceiptInput body){
+        return guests.history(sessionId,body);
+    }
     @PostMapping("/guest-requests/status")
     public SessionGuestRequestService.GuestReceipt status(
             @PathVariable Long sessionId,

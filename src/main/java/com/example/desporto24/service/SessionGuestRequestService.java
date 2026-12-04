@@ -110,6 +110,22 @@ public class SessionGuestRequestService {
         return session.getMeetingPointInstructions();
     }
     public record LinkedReceipt(String status,String username) {}
+    /** How many games this guest already played: used to invite regulars to keep their history. */
+    public record GuestHistory(long gamesAsGuest,boolean rosterPlayer) {}
+
+    @Transactional(readOnly=true)
+    public GuestHistory history(Long sessionId,ReceiptInput input) {
+        String receipt=input==null?null:input.receipt();
+        if(receipt==null||!receipt.matches("[A-Za-z0-9_-]{43}"))
+            throw invalid("Comprovativo inválido");
+        SessionGuestRequest guest=requests.findBySessionIdAndReceiptHash(sessionId,hash(receipt))
+                .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Pedido não encontrado"));
+        if(guest.getCommunityPlayer()!=null)
+            return new GuestHistory(requests.countGuestGamesForPlayer(guest.getCommunityPlayer().getId()),true);
+        Profile organiser=guest.getSession()==null?null:guest.getSession().getProfile();
+        long games=organiser==null?0:requests.countGuestGamesForName(organiser.getId(),guest.getNormalizedName());
+        return new GuestHistory(games,false);
+    }
     public record GuestView(Long id,String name,String status,String note,String teamCode) {}
 
     /**
