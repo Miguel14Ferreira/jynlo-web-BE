@@ -322,11 +322,8 @@ public class AuthenticationController {
     @PostMapping("/mfa/resend")
     @Operation(summary = "Resend MFA challenge", description = "Invalidates the client-side reference to the old challenge by returning a fresh challenge.")
     public ResponseEntity<LoginResponse> resendMfaToken(@RequestBody @Valid MfaResendRequest request) {
-        sensitiveActionRateLimiter.requireCooldown(
-                "mfa-resend",
-                request.challengeId(),
-                Duration.ofSeconds(60)
-        );
+        // The 60-second limit lives in the service, per account, and is only spent on a valid renewal:
+        // a per-challenge cooldown here was spent even when the request failed, so the next tap got 429.
         return ResponseEntity.accepted().body(authenticationService.resendMfa(request.challengeId()));
     }
 
