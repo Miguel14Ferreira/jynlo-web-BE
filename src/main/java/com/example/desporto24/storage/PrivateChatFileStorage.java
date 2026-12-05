@@ -41,6 +41,7 @@ public class PrivateChatFileStorage {
     public static final long MAX_BYTES = 20L * 1024L * 1024L;
     private static final long MAX_SMALL_BYTES = 5L * 1024L * 1024L;
     private static final long MAX_AUDIO_BYTES = 12L * 1024L * 1024L;
+    private static final long MAX_DOCUMENT_BYTES = 10L * 1024L * 1024L;
     private static final String PREFIX = "private-chat/";
     private final MediaStorageProperties settings;
     private volatile S3Client s3Client;
@@ -332,12 +333,66 @@ public class PrivateChatFileStorage {
                 }
                 return new ValidFile(bytes, name, "audio/ogg", ".ogg");
             }
+            // Office documents (Word, Excel, PowerPoint) without macros, and plain text/CSV.
+            // Programs and scripts (.exe, .bat, .apk, .js…) are never accepted.
+            String lower = name.toLowerCase(Locale.ROOT);
+            String office = lower.endsWith(".docx") ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    : lower.endsWith(".xlsx") ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    : lower.endsWith(".pptx") ? "application/vnd.openxmlformats-officedocument.presentationml.presentation" : null;
+            if (office != null) {
+                if (bytes.length > MAX_DOCUMENT_BYTES || !isMacroFreeOoxml(bytes)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or macro-enabled Office document");
+                }
+                return new ValidFile(bytes, name, office, lower.substring(lower.lastIndexOf('.')));
+            }
+            if (lower.endsWith(".txt") || lower.endsWith(".csv")) {
+                if (bytes.length > MAX_SMALL_BYTES || !isPlainUtf8Text(bytes)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid text file");
+                }
+                boolean csv = lower.endsWith(".csv");
+                return new ValidFile(bytes, name, csv ? "text/csv" : "text/plain", csv ? ".csv" : ".txt");
+            }
             // Shared image validation detects real bytes, checks declared MIME,
             // verifies GIF frames and limits GIF dimensions to 1024x1024.
             MediaStorageSupport.ValidatedMedia image = MediaStorageSupport.validateCommunityPhoto(file);
             return new ValidFile(image.bytes(), name, image.mimeType(), image.extension());
         } catch (IOException | IllegalArgumentException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or unsupported attachment", ex);
+        }
+    }
+
+    /** A real OOXML zip ([Content_Types].xml present) with no VBA project (no macros). */
+    static boolean isMacroFreeOoxml(byte[] data) {
+        if (data.length < 4 || data[0] != 'P' || data[1] != 'K' || data[2] != 3 || data[3] != 4) return false;
+        boolean contentTypes = false;
+        try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(data))) {
+            java.util.zip.ZipEntry entry;
+            int entries = 0;
+            while ((entry = zip.getNextEntry()) != null) {
+                if (++entries > 5000) return false;
+                String n = entry.getName().toLowerCase(Locale.ROOT);
+                if (n.equals("[content_types].xml")) contentTypes = true;
+                if (n.endsWith("vbaproject.bin") || n.endsWith(".bin") && n.contains("activex")) return false;
+            }
+        } catch (IOException | IllegalArgumentException e) {
+            return false;
+        }
+        return contentTypes;
+    }
+
+    /** UTF-8 text without control bytes other than tab/newline. */
+    static boolean isPlainUtf8Text(byte[] data) {
+        try {
+            String text = java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                    .decode(java.nio.ByteBuffer.wrap(data)).toString();
+            for (int i = 0; i < text.length(); i++) {
+                char c = text.charAt(i);
+                if (c < 0x20 && c != '\n' && c != '\r' && c != '\t') return false;
+            }
+            return true;
+        } catch (java.nio.charset.CharacterCodingException e) {
+            return false;
         }
     }
 
@@ -402,7 +457,7 @@ public class PrivateChatFileStorage {
     }
 
     private static void validKey(String key) {
-        if (key == null || !key.matches("private-chat/[a-f0-9-]{36}\\.(jpg|png|webp|gif|pdf|webm|ogg|mp4|mp3|m4a)")) {
+        if (key == null || !key.matches("private-chat/[a-f0-9-]{36}\\.(jpg|png|webp|gif|pdf|webm|ogg|mp4|mp3|m4a|docx|xlsx|pptx|txt|csv)")) {
             throw new IllegalArgumentException("Invalid private attachment key");
         }
     }

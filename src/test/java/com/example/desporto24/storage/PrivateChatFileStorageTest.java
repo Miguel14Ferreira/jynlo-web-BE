@@ -63,6 +63,31 @@ class PrivateChatFileStorageTest {
         assertThrows(ResponseStatusException.class, () -> storage.store(script));
     }
 
+    private static byte[] zip(String... names) throws Exception {
+        var out = new java.io.ByteArrayOutputStream();
+        try (var zip = new java.util.zip.ZipOutputStream(out)) {
+            for (String n : names) { zip.putNextEntry(new java.util.zip.ZipEntry(n)); zip.write("<x/>".getBytes(StandardCharsets.UTF_8)); zip.closeEntry(); }
+        }
+        return out.toByteArray();
+    }
+
+    @Test
+    void acceptsMacroFreeOfficeAndTextButNeverScriptsOrMacros() throws Exception {
+        var storage = local(tmp.resolve("private").toString());
+        var docx = storage.store(new MockMultipartFile("file", "plano.docx", "application/octet-stream",
+                zip("[Content_Types].xml", "word/document.xml")));
+        assertEquals("application/vnd.openxmlformats-officedocument.wordprocessingml.document", docx.mime());
+        var csv = storage.store(new MockMultipartFile("file", "equipas.csv", "text/csv",
+                "nome;golos\nRui;2\n".getBytes(StandardCharsets.UTF_8)));
+        assertEquals("text/csv", csv.mime());
+        assertThrows(ResponseStatusException.class, () -> storage.store(new MockMultipartFile("file", "macro.docx", "application/octet-stream",
+                zip("[Content_Types].xml", "word/vbaProject.bin"))));
+        assertThrows(ResponseStatusException.class, () -> storage.store(new MockMultipartFile("file", "virus.bat", "application/octet-stream",
+                "@echo off\r\ndel *.*".getBytes(StandardCharsets.US_ASCII))));
+        assertThrows(ResponseStatusException.class, () -> storage.store(new MockMultipartFile("file", "x.txt", "text/plain",
+                new byte[]{'M', 'Z', 0, 0})));
+    }
+
     @Test
     void acceptsAppVoiceNotesRecordedAsAacInMpeg4() throws Exception {
         var storage = local(tmp.resolve("private").toString());

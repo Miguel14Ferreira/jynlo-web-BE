@@ -37,7 +37,8 @@ public final class ChatMessagePreview {
             if ("audio/webm".equals(normalized) || "audio/ogg".equals(normalized) || "audio/mp4".equals(normalized)) {
                 return "🎤 Mensagem de voz";
             }
-            if ("application/pdf".equals(normalized)) return "📄 Documento";
+            if ("application/pdf".equals(normalized) || normalized.startsWith("application/vnd.openxmlformats-officedocument.")
+                    || "text/plain".equals(normalized) || "text/csv".equals(normalized)) return "📄 Documento";
             return "📎 Anexo";
         }
         return forText(message.getText());
