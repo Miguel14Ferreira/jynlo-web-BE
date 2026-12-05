@@ -64,6 +64,23 @@ class PrivateChatFileStorageTest {
     }
 
     @Test
+    void acceptsAppVoiceNotesRecordedAsAacInMpeg4() throws Exception {
+        var storage = local(tmp.resolve("private").toString());
+        for (String brand : new String[]{"M4A ", "isom", "mp42"}) {
+            byte[] m4a = new byte[64];
+            byte[] head = ("\0\0\0\u0018ftyp" + brand).getBytes(StandardCharsets.ISO_8859_1);
+            System.arraycopy(head, 0, m4a, 0, head.length);
+            var saved = storage.store(new MockMultipartFile("file", "voice-note.m4a", "audio/mp4", m4a));
+            assertEquals("audio/mp4", saved.mime(), brand);
+            storage.delete(saved.key());
+        }
+        byte[] notAudio = "\0\0\0\u0018ftypqt  ".getBytes(StandardCharsets.ISO_8859_1);
+        byte[] padded = java.util.Arrays.copyOf(notAudio, 64);
+        assertThrows(ResponseStatusException.class,
+                () -> storage.store(new MockMultipartFile("file", "x.m4a", "audio/mp4", padded)));
+    }
+
+    @Test
     void acceptsOpusVoiceNotesAsPrivateWebmAndOgg() throws Exception {
         var storage = local(tmp.resolve("private").toString());
         byte[] webm = new byte[]{

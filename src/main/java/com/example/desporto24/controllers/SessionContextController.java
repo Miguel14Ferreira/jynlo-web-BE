@@ -28,7 +28,8 @@ public class SessionContextController {
     private final SessionRepository sessions;
     private final SessionCommunityShareRepository shares;
 
-    public record CommunityLabel(Long id, String name) {}
+    /** photoUrl: the community's picture (same value as on the community page), shown on the game card. */
+    public record CommunityLabel(Long id, String name, String photoUrl) {}
     public record ContextResponse(List<CommunityLabel> communities, boolean seasonGame,
                                   String seasonName) {}
 
@@ -45,11 +46,11 @@ public class SessionContextController {
 
         LinkedHashMap<Long, CommunityLabel> linked = new LinkedHashMap<>();
         Community direct = session.getCommunity();
-        if (direct != null) linked.put(direct.getId(), new CommunityLabel(direct.getId(), direct.getName()));
+        if (direct != null) linked.put(direct.getId(), new CommunityLabel(direct.getId(), direct.getName(), direct.getPhotoUrl()));
         shares.findBySession_IdOrderByIdAsc(sessionId).forEach(share -> {
             Community community = share.getCommunity();
             if (community != null) linked.putIfAbsent(community.getId(),
-                    new CommunityLabel(community.getId(), community.getName()));
+                    new CommunityLabel(community.getId(), community.getName(), community.getPhotoUrl()));
         });
         var season = session.getSeasonCompetition();
         return new ContextResponse(new ArrayList<>(linked.values()),

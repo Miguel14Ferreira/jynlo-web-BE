@@ -33,7 +33,8 @@ public final class ChatMessagePreview {
             String normalized = mime.toLowerCase(Locale.ROOT);
             if ("image/gif".equals(normalized)) return "🎞️ GIF";
             if (normalized.startsWith("image/")) return "🖼️ Fotografia";
-            if ("audio/webm".equals(normalized) || "audio/ogg".equals(normalized)) {
+            // App voice notes are AAC in MPEG-4 (audio/mp4); the website records WebM/Ogg Opus.
+            if ("audio/webm".equals(normalized) || "audio/ogg".equals(normalized) || "audio/mp4".equals(normalized)) {
                 return "🎤 Mensagem de voz";
             }
             if ("application/pdf".equals(normalized)) return "📄 Documento";

@@ -292,7 +292,9 @@ public class PrivateChatFileStorage {
                 }
                 return new ValidFile(bytes, name, "audio/mpeg", ".mp3");
             }
-            if ("audio/mp4".equals(declaredType) || "audio/x-m4a".equals(declaredType)) {
+            if ("audio/mp4".equals(declaredType) || "audio/x-m4a".equals(declaredType) || "audio/m4a".equals(declaredType)
+                    || ((declaredType.isEmpty() || "application/octet-stream".equals(declaredType))
+                        && "audio/mp4".equals(detected) && name.toLowerCase(Locale.ROOT).endsWith(".m4a"))) {
                 if (bytes.length > MAX_AUDIO_BYTES || !isM4a(bytes)) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid M4A audio");
                 }
@@ -352,7 +354,9 @@ public class PrivateChatFileStorage {
         if (data.length < 16 || data[4] != 'f' || data[5] != 't'
                 || data[6] != 'y' || data[7] != 'p') return false;
         String brand = new String(data, 8, 4, StandardCharsets.US_ASCII);
-        return "M4A ".equals(brand) || "M4B ".equals(brand);
+        // iOS writes "M4A "; Android's recorder (app voice notes, AAC in MPEG-4) writes "isom"/"mp42".
+        return "M4A ".equals(brand) || "M4B ".equals(brand) || "isom".equals(brand)
+                || "mp42".equals(brand) || "mp41".equals(brand);
     }
 
     private static boolean isOpusWebm(byte[] data) {
