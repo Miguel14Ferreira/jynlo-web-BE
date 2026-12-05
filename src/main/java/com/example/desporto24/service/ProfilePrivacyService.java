@@ -103,6 +103,10 @@ public class ProfilePrivacyService {
           && !requests.existsByRequesterIdAndTargetId(requester.getId(),target.getId())) {
       requests.save(ProfileFollowRequest.builder().requester(requester).target(target)
           .createdAt(Instant.now()).build());
+      // Tell the private profile (in the app and on the phone); it decides in «Convites e pedidos».
+      if (social!=null) social.notify(target.getUsername(),requester.getUsername(),
+        com.example.desporto24.enumeration.NotificationType.SOCIAL_FOLLOW_REQUEST,
+        "Novo pedido para seguir","@"+requester.getUsername()+" pediu para te seguir.");
     }
   }
   public void cancel(String requesterName,String targetName) {

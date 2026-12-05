@@ -56,5 +56,7 @@ public enum NotificationType {
     /** Someone accepted the recipient's message request (the chat is now open). */
     SOCIAL_MESSAGE_REQUEST_ACCEPTED,
     /** A private profile accepted the recipient's request to follow. */
-    SOCIAL_FOLLOW_REQUEST_ACCEPTED
+    SOCIAL_FOLLOW_REQUEST_ACCEPTED,
+    /** Someone asked to follow the recipient's private profile. */
+    SOCIAL_FOLLOW_REQUEST
 }
