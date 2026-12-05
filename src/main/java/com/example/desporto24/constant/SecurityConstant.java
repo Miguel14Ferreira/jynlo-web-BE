@@ -39,6 +39,7 @@ public final class SecurityConstant {
             "/api/public/venues/prerender",
             "/api/share/communities/*",
             "/api/share/profiles/*",
+            "/api/share/posts/*",
             "/api/venues",
             "/api/venues/*",
             "/api/venues/*/ratings/summary",

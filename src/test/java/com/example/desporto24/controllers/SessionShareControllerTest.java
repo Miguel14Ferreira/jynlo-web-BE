@@ -89,6 +89,31 @@ class SessionShareControllerTest {
     }
 
     @Test
+    void publicPostSharesItsPictureAndTextButPrivateProfilesStayGeneric() {
+        var posts = org.mockito.Mockito.mock(com.example.desporto24.repository.social.SocialPostRepository.class);
+        controller.setPosts(posts);
+        var author = new com.example.desporto24.model.Profile();
+        author.setUsername("ana");
+        author.setFullName("Ana Silva");
+        author.setEnabled(true);
+        var post = new com.example.desporto24.model.social.SocialPost();
+        post.setAuthor(author);
+        post.setContent("Futsal de sexta, 5-3!");
+        post.setImageUrl("/media/feed/abc.jpg");
+        when(posts.findById(14L)).thenReturn(Optional.of(post));
+
+        String body = controller.post(14L).getBody();
+        assertTrue(body.contains("Ana Silva na Jynlo"));
+        assertTrue(body.contains("Futsal de sexta, 5-3!"));
+        assertTrue(body.contains("https://d24sports.com/media/feed/abc.jpg"));
+
+        author.setPrivateProfile(true);
+        String hidden = controller.post(14L).getBody();
+        assertTrue(hidden.contains("<title>Jynlo — Join the game.</title>"));
+        assertFalse(hidden.contains("Futsal de sexta"));
+    }
+
+    @Test
     void profileCardShowsOnlyTheUsername() {
         String body = controller.profile("joao.silva").getBody();
 

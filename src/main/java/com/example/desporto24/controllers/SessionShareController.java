@@ -60,6 +60,13 @@ public class SessionShareController {
     private final String apiUrl;
     @Autowired(required = false)
     private CommunityRepository communities;
+    @Autowired(required = false)
+    private com.example.desporto24.repository.social.SocialPostRepository posts;
+
+    /** Test hook, like setCommunities. */
+    void setPosts(com.example.desporto24.repository.social.SocialPostRepository posts) {
+        this.posts = posts;
+    }
 
     public SessionShareController(
             SessionService sessionService,
@@ -124,6 +131,38 @@ public class SessionShareController {
         Card card = community == null ? new Card(GENERIC_TITLE, GENERIC_DESCRIPTION) : cardFor(community);
         String image = community == null ? null : mediaUrl(community.getPhotoUrl());
         return html(siteUrl + "/menu/communities/" + id, apiUrl + "/api/share/communities/" + id, card, image, false);
+    }
+
+    /**
+     * A post shared on WhatsApp shows its own picture and text, but only when the author's
+     * profile is public (a private profile's posts are for approved followers: generic card).
+     */
+    @GetMapping(value = "/posts/{id}", produces = MediaType.TEXT_HTML_VALUE)
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public ResponseEntity<String> post(@PathVariable Long id) {
+        var post = posts == null || id == null ? null : posts.findById(id).orElse(null);
+        var author = post == null ? null : post.getAuthor();
+        if (post == null || author == null || author.isPrivateProfile()
+                || author.getModerationSuspendedAt() != null || !Boolean.TRUE.equals(author.getEnabled())) {
+            return html(siteUrl + "/posts/" + id, apiUrl + "/api/share/posts/" + id,
+                    new Card(GENERIC_TITLE, GENERIC_DESCRIPTION), null, false);
+        }
+        String name = clean(author.getFullName());
+        String who = name != null ? name : "@" + author.getUsername();
+        String text = clean(post.getContent());
+        if (text != null) {
+            text = text.replaceAll("\\s+", " ");
+            if (text.length() > DESCRIPTION_LIMIT) text = text.substring(0, DESCRIPTION_LIMIT - 1).trim() + "…";
+        }
+        Card card = new Card(who + " na Jynlo", text != null ? text : "Vê a publicação de " + who + " na Jynlo.");
+        String image = mediaUrl(post.getImageUrl());
+        if (image == null && post.getExtraMedia() != null) {
+            image = post.getExtraMedia().stream()
+                    .filter(m -> m.getMimeType() != null && m.getMimeType().startsWith("image/"))
+                    .map(m -> mediaUrl(m.getUrl())).filter(java.util.Objects::nonNull).findFirst().orElse(null);
+        }
+        if (image == null) image = mediaUrl(author.getProfilePicUrl());
+        return html(siteUrl + "/posts/" + id, apiUrl + "/api/share/posts/" + id, card, image, false);
     }
 
     /**
