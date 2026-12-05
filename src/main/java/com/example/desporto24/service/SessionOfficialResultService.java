@@ -21,7 +21,9 @@ public class SessionOfficialResultService {
     public record PlayerContribution(String username, String team, int goals, int assists) {}
     public record OfficialResult(Long sessionId, Long communityId, Long roundId,
                                  Integer scoreA, Integer scoreB,
-                                 List<PlayerContribution> contributions) {}
+                                 List<PlayerContribution> contributions,
+                                 /** "A", "B" or "DRAW" from the recorded round, even when no score was typed. */
+                                 String outcome) {}
 
     @Transactional(readOnly = true)
     public OfficialResult result(Long sessionId, String username) {
@@ -40,7 +42,17 @@ public class SessionOfficialResultService {
                         "Esta sessão ainda não tem resultado de classificação"));
         // Only explicitly stored nonzero contributions are displayed. Legacy
         // 0/0 may mean "unknown", so never label it an observed zero.
-        List<PlayerContribution> contributions = entries.findByRoundIdOrderByIdAsc(round.getId())
+        var roundEntries = entries.findByRoundIdOrderByIdAsc(round.getId());
+        String outcome = roundEntries.stream()
+                .filter(e -> e.getResult() != null && ("A".equalsIgnoreCase(e.getTeam()) || "B".equalsIgnoreCase(e.getTeam())))
+                .findFirst()
+                .map(e -> switch (e.getResult()) {
+                    case DRAW -> "DRAW";
+                    case WIN -> e.getTeam().toUpperCase();
+                    case LOSS -> "A".equalsIgnoreCase(e.getTeam()) ? "B" : "A";
+                })
+                .orElse(null);
+        List<PlayerContribution> contributions = roundEntries
                 .stream()
                 .filter(e -> (e.getGoals() > 0 || e.getAssists() > 0)
                         && e.getProfile() != null
@@ -49,6 +61,6 @@ public class SessionOfficialResultService {
                         e.getTeam(), e.getGoals(), e.getAssists()))
                 .toList();
         return new OfficialResult(sessionId, round.getCommunity().getId(), round.getId(),
-                round.getTeamScoreA(), round.getTeamScoreB(), contributions);
+                round.getTeamScoreA(), round.getTeamScoreB(), contributions, outcome);
     }
 }

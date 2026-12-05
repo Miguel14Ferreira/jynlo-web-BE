@@ -107,6 +107,20 @@ class SessionOfficialResultServiceTest {
         var result = service.result(sessionId, "player");
         assertNull(result.scoreA());
         assertNull(result.scoreB());
+        assertNull(result.outcome());
+    }
+
+    @Test void winnerWithoutScoreIsStillReported() {
+        var authorized = detail("organizer", true);
+        when(sessions.getById(sessionId, "player")).thenReturn(authorized);
+        when(rounds.findBySourceSessionId(sessionId)).thenReturn(Optional.of(round(null, null)));
+        var ana = new Profile(); ana.setUsername("ana");
+        var lost = CommunityRoundEntry.builder().profile(ana).team("A")
+                .result(com.example.desporto24.enumeration.CommunityMatchResult.LOSS).build();
+        when(entries.findByRoundIdOrderByIdAsc(25L)).thenReturn(java.util.List.of(lost));
+        var result = service.result(sessionId, "player");
+        assertNull(result.scoreA());
+        assertEquals("B", result.outcome());
     }
 
     @Test void missingIdentityFailsBeforeFetchingAnyPrivateDetails() {
