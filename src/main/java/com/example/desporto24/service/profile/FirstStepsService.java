@@ -76,7 +76,11 @@ public class FirstStepsService {
         String raw = profile.getFavoriteSports();
         List<String> sports = raw == null ? List.of() : Arrays.stream(raw.split(","))
                 .map(String::trim).filter(s -> !s.isEmpty()).toList();
-        return new FirstSteps(sports, profile.getLocation(), sports.isEmpty());
+        // Only for new accounts (first 14 days): long-standing players are never sent back to «Primeiros passos».
+        java.util.Date joined = profile.getJoinDate();
+        boolean recent = joined == null
+                || joined.toInstant().isAfter(java.time.Instant.now().minus(java.time.Duration.ofDays(14)));
+        return new FirstSteps(sports, profile.getLocation(), sports.isEmpty() && recent);
     }
 
     private static ResponseStatusException bad(String message) {

@@ -34,6 +34,14 @@ class FirstStepsServiceTest {
     }
 
     @Test
+    void olderAccountsAreNeverAskedAgain() {
+        Profile old = profile(null, null);
+        old.setJoinDate(java.util.Date.from(java.time.Instant.now().minus(java.time.Duration.ofDays(60))));
+        when(profiles.findUserByUsername("ana")).thenReturn(Optional.of(old));
+        assertFalse(service.get("ana").needed());
+    }
+
+    @Test
     void emptySportsMeansFirstStepsAreNeeded() {
         when(profiles.findUserByUsername("ana")).thenReturn(Optional.of(profile(null, null)));
         assertTrue(service.get("ana").needed());
