@@ -30,7 +30,7 @@ import static com.example.desporto24.constant.UserImplConstant.INCORRECT_CREDENT
 /**
  * Changing the account email is security sensitive (it is how a password is
  * recovered), so it needs the current password and is applied only after the
- * new address confirms it through a single-use link. Google/Apple accounts,
+ * new address confirms it through a single-use link. Google/Apple/Facebook accounts,
  * which have no password they know, confirm through the link alone.
  */
 @Service
@@ -59,7 +59,8 @@ public class EmailChangeService {
         if (newEmail.equalsIgnoreCase(profile.getEmail())) {
             throw new IllegalArgumentException("Esse já é o email da tua conta");
         }
-        boolean social = profile.getGoogleSubject() != null || profile.getAppleSubject() != null;
+        boolean social = profile.getGoogleSubject() != null || profile.getAppleSubject() != null
+                || profile.getFacebookSubject() != null;
         boolean passwordGiven = currentPassword != null && !currentPassword.isEmpty();
         if (passwordGiven ? !passwords.matchesAndUpgrade(profile, currentPassword) : !social) {
             throw new BadCredentialsException(INCORRECT_CREDENTIALS);

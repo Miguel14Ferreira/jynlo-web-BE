@@ -91,6 +91,13 @@ class EmailChangeServiceTest {
     }
 
     @Test
+    void facebookAccountsConfirmByLinkWithoutPassword() {
+        profile.setFacebookSubject("fb-123");
+        service.request("miguel", "new@example.com", null);
+        verify(requests).save(any());
+    }
+
+    @Test
     void masksTheNewAddressInTheWarningToTheOldOne() {
         assertEquals("n***@e***", EmailChangeService.mask("new@example.com"));
     }
