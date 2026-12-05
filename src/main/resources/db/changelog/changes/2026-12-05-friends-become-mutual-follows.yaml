@@ -1,0 +1,26 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-05-friends-become-mutual-follows
+      author: jynlo
+      preConditions:
+        onFail: MARK_RAN
+        and:
+          - tableExists:
+              schemaName: desporto24
+              tableName: profile_follow
+          - tableExists:
+              schemaName: desporto24
+              tableName: friend
+      comment: Friends are now people who follow each other; keep every existing friendship as a follow both ways.
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: |-
+              INSERT INTO desporto24.profile_follow (follower_id, following_id, created_at)
+              SELECT DISTINCT f.profile1, f.profile2, NOW() FROM desporto24.friend f
+              WHERE f.profile1 <> f.profile2 AND NOT EXISTS (SELECT 1 FROM desporto24.profile_follow p
+                WHERE p.follower_id = f.profile1 AND p.following_id = f.profile2);
+              INSERT INTO desporto24.profile_follow (follower_id, following_id, created_at)
+              SELECT DISTINCT f.profile2, f.profile1, NOW() FROM desporto24.friend f
+              WHERE f.profile1 <> f.profile2 AND NOT EXISTS (SELECT 1 FROM desporto24.profile_follow p
+                WHERE p.follower_id = f.profile2 AND p.following_id = f.profile1);

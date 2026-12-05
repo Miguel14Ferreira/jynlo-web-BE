@@ -25,6 +25,8 @@ public class ProfilePrivacyService {
   private final UserBlockService blocks;
   @org.springframework.beans.factory.annotation.Autowired(required=false)
   private SocialNotifier social;
+  @org.springframework.beans.factory.annotation.Autowired(required=false)
+  private MutualFollowFriendship friendship;
   // Keep the setting disabled until private media delivery is access-controlled.
   @Value("${jynlo.profile.private-mode-enabled:false}")
   private boolean privateModeEnabled;
@@ -133,6 +135,7 @@ public class ProfilePrivacyService {
       if (!follows.existsByFollowerIdAndFollowingId(requester.getId(),target.getId()))
         follows.save(ProfileFollow.builder().follower(requester).following(target)
           .createdAt(Instant.now()).build());
+      if (friendship!=null) friendship.sync(requester,target);
       if (social!=null) social.notify(requester.getUsername(),target.getUsername(),
         com.example.desporto24.enumeration.NotificationType.SOCIAL_FOLLOW_REQUEST_ACCEPTED,
         "Pedido aceite","@"+target.getUsername()+" aceitou o teu pedido para seguir.");

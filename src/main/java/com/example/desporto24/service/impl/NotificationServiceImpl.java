@@ -47,6 +47,8 @@ public class NotificationServiceImpl implements NotificationService {
     private final ConfirmationTokenService confirmationTokenService;
     private final FriendRequestService friendRequestService;
     private final FriendRepository friendRepository;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.service.MutualFollowFriendship friendship;
     private final ProfileRepository profileRepository;
     private final UserBlockService userBlockService;
     private final PostGameReminderService postGameReminderService;
@@ -261,6 +263,8 @@ public class NotificationServiceImpl implements NotificationService {
         friend.setProfile2(profile2);
         friend.setChatBlocked(false);
         friendRepository.save(friend);
+        // Friends are people who follow each other: an accepted (older) friend request follows both ways.
+        if (friendship != null) friendship.followBothWays(profile1, profile2);
     }
 
     private FriendRequest getValidFriendRequestToken(String token) {

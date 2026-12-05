@@ -652,3 +652,5 @@ databaseChangeLog:
       file: db/changelog/changes/2026-12-04-review-accounts.yaml
   - include:
       file: db/changelog/changes/2026-12-05-follow-request-notification.yaml
+  - include:
+      file: db/changelog/changes/2026-12-05-friends-become-mutual-follows.yaml

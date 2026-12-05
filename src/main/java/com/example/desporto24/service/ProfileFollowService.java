@@ -38,6 +38,8 @@ public class ProfileFollowService {
     private ProfileFollowRequestRepository requests;
     @Autowired(required=false)
     private SocialNotifier social;
+    @Autowired(required=false)
+    private MutualFollowFriendship friendship;
 
     public FollowStatusResponse follow(String actorUsername, String targetUsername) {
         Profile actor = profile(actorUsername);
@@ -88,6 +90,8 @@ public class ProfileFollowService {
                 notificationsRepository.save(notification);
             }
         }
+        // Following back makes you friends (chats open without a message request).
+        if (friendship != null) friendship.sync(actor, target);
 
         return status(actor, target);
     }
@@ -99,6 +103,7 @@ public class ProfileFollowService {
         followRepository.deleteByFollowerIdAndFollowingId(
                 actor.getId(), target.getId());
         if (requests != null) requests.deleteByRequesterIdAndTargetId(actor.getId(),target.getId());
+        if (friendship != null) friendship.sync(actor, target);
 
         return status(actor, target);
     }

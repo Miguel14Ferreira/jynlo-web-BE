@@ -43,6 +43,10 @@ public class FriendServiceImpl implements FriendService {
     private final FriendRequestService friendRequestService;
     private final EmailService emailService;
     private final FriendRepository friendRepository;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.service.MutualFollowFriendship friendship;
+    @org.springframework.beans.factory.annotation.Autowired(required = false) @org.springframework.context.annotation.Lazy
+    private com.example.desporto24.service.ProfileFollowService followService;
     private final NotificationService notificationService;
     private final ProfileRepository profileRepository;
     private final UserBlockService userBlockService;
@@ -59,6 +63,16 @@ public class FriendServiceImpl implements FriendService {
     public void sendFriendRequest(SendFriendRequest friendRequest) {
         String senderUsername = friendRequest.getUsername1();
         String recipientUsername = friendRequest.getUsername2();
+
+        // No more friend requests: «Adicionar amigo» from older app versions now follows
+        // (or asks to follow a private profile). Following back makes you friends.
+        if (followService != null) {
+            if (senderUsername != null && senderUsername.equals(recipientUsername)) {
+                throw new RequestFriendException(FRIEND_REQUEST_SELF);
+            }
+            followService.follow(senderUsername, recipientUsername);
+            return;
+        }
 
         if (senderUsername != null && senderUsername.equals(recipientUsername)) {
             throw new RequestFriendException(FRIEND_REQUEST_SELF);
@@ -231,6 +245,8 @@ public class FriendServiceImpl implements FriendService {
         if (friendConnection != null) {
             friendRepository.delete(friendConnection);
         }
+        // Friends = mutual follows: removing a friend stops following each other.
+        if (friendship != null) friendship.unfollowBothWays(profile1, profile2);
     }
 
     @Override
