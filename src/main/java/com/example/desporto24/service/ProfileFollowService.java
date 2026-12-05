@@ -53,9 +53,14 @@ public class ProfileFollowService {
                 actor.getId(),target.getId())) {
             if (requests == null)
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Pedidos indisponíveis");
-            if (!requests.existsByRequesterIdAndTargetId(actor.getId(),target.getId()))
+            if (!requests.existsByRequesterIdAndTargetId(actor.getId(),target.getId())) {
                 requests.save(ProfileFollowRequest.builder().requester(actor).target(target)
                     .createdAt(Instant.now()).build());
+                // A private profile must hear about it (bell and phone), or the request just sits there.
+                if (social != null)
+                    social.notify(target.getUsername(), actor.getUsername(), NotificationType.SOCIAL_FOLLOW_REQUEST,
+                            "Novo pedido para seguir", "@" + actor.getUsername() + " pediu para te seguir.");
+            }
             return status(actor,target);
         }
         if (!followRepository.existsByFollowerIdAndFollowingId(
