@@ -50,6 +50,16 @@ class SessionGuestRequestServiceTest {
         var p=new CommunityPlayer();p.setId(15L);p.setCommunity(community);
         p.setDisplayName("Afonso Salvador");p.setNormalizedName("afonso salvador");return p;
     }
+    @Test void currentLinkNeverHandsOutALinkWithoutTheInvitation() {
+        String first=token();
+        assertEquals(first, service.currentLink(7L,"rui").token());
+        // An old link whose token was never kept: a fresh one is issued instead of «no token».
+        session.setGuestLinkToken(null);
+        String fresh=service.currentLink(7L,"rui").token();
+        assertNotNull(fresh);
+        assertNotEquals(first, fresh);
+    }
+
     @Test void standaloneGameCanInviteWithoutAccountAndWithoutExposingCommunityRoster() {
         session.setCommunity(null);
         String secret=token();

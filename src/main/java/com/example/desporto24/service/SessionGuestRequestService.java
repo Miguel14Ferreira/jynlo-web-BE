@@ -183,7 +183,8 @@ public class SessionGuestRequestService {
         if(session.getGuestLinkToken()!=null && session.getGuestLinkHash()!=null
                 && session.getGuestLinkHash().equals(hash(session.getGuestLinkToken())))
             return new CurrentGuestLink(session.getGuestLinkToken(),true);
-        if(session.getGuestLinkHash()!=null)return new CurrentGuestLink(null,true);
+        // An older link whose token was never kept has not been opened since (opening it keeps the token),
+        // so nobody is using it: issue a fresh one instead of handing out a link without the invitation.
         return new CurrentGuestLink(issueLink(sessionId,username),true);
     }
 
