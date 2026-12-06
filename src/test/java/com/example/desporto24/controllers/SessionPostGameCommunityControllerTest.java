@@ -105,19 +105,30 @@ class SessionPostGameCommunityControllerTest {
         verifyNoInteractions(management);
     }
 
-    @Test void notYetCompletedOrNoShowOrUnverifiedAttendanceCannotJoin() {
-        session.setStatus(SessionStatus.OPEN);
+    @Test void beforeKickOffCancelledOrMarkedAbsentCannotJoin() {
+        session.setGameDate(Date.from(Instant.now().plusSeconds(3600)));
+        assertEquals(403,assertThrows(ResponseStatusException.class,
+                ()->controller.suggestions(31L,authentication)).getStatusCode().value());
+        session.setGameDate(Date.from(Instant.parse("2026-10-01T19:00:00Z")));
+        session.setStatus(SessionStatus.CANCELLED);
         assertEquals(403,assertThrows(ResponseStatusException.class,
                 ()->controller.suggestions(31L,authentication)).getStatusCode().value());
         session.setStatus(SessionStatus.COMPLETED);
         attendance.setAttendanceStatus(AttendanceStatus.NO_SHOW);
         assertEquals(403,assertThrows(ResponseStatusException.class,
                 ()->controller.join(31L,22L,authentication)).getStatusCode().value());
-        attendance.setAttendanceStatus(AttendanceStatus.ATTENDED);
-        attendance.setAttendanceRecordedAt(null);
+        attendance.setAttendanceStatus(AttendanceStatus.LATE_CANCELLED);
         assertEquals(403,assertThrows(ResponseStatusException.class,
                 ()->controller.join(31L,22L,authentication)).getStatusCode().value());
         verifyNoInteractions(management);
+    }
+
+    @Test void invitedPlayerWithoutRecordedAttendanceCanAskAfterTheGame() {
+        // Invited through the game link, never a member: attendance not taken, status still OPEN after kick-off.
+        session.setStatus(SessionStatus.OPEN);
+        attendance.setAttendanceStatus(AttendanceStatus.PENDING);
+        attendance.setAttendanceRecordedAt(null);
+        assertEquals(1, controller.suggestions(31L,authentication).size());
     }
 
     @Test void memberOrUnrelatedCommunityOrAnonymousNeverReceivesAnOffer() {

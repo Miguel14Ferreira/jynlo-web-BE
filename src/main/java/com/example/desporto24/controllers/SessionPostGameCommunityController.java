@@ -62,7 +62,8 @@ public class SessionPostGameCommunityController {
         var session = sessions.findById(sessionId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
-        if (session.getStatus() != SessionStatus.COMPLETED
+        // Once kick-off has passed the game happened (status may still say OPEN/FULL until it is closed).
+        if (session.getStatus() == SessionStatus.CANCELLED
                 || session.getGameDate() == null
                 || !session.getGameDate().toInstant().isBefore(Instant.now())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "O jogo ainda não terminou");
@@ -71,10 +72,11 @@ public class SessionPostGameCommunityController {
                 sessionId, user.getId(), ParticipantState.ACTIVE)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN,
                         "Só quem participou pode aderir através desta sessão"));
-        if (person.getAttendanceStatus() != AttendanceStatus.ATTENDED
-                || person.getAttendanceRecordedAt() == null) {
+        // Whoever was in the game may ask to join, unless the organiser marked them absent.
+        if (person.getAttendanceStatus() == AttendanceStatus.NO_SHOW
+                || person.getAttendanceStatus() == AttendanceStatus.LATE_CANCELLED) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "A presença tem de ser confirmada pelo organizador");
+                    "O organizador marcou que não estiveste no jogo");
         }
         return new Eligible(session, user.getId(), username);
     }
