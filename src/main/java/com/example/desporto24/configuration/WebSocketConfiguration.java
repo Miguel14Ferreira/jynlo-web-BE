@@ -14,12 +14,15 @@ import java.util.Arrays;
 public class WebSocketConfiguration implements WebSocketConfigurer {
 
     private final ChatRealtimeGateway chatRealtimeGateway;
+    private final com.example.desporto24.websocket.SessionLiveGateway sessionLiveGateway;
     private final String[] allowedOrigins;
 
     public WebSocketConfiguration(
             ChatRealtimeGateway chatRealtimeGateway,
+            com.example.desporto24.websocket.SessionLiveGateway sessionLiveGateway,
             @Value("${desporto.cors.allowed-origins}") String allowedOrigins) {
         this.chatRealtimeGateway = chatRealtimeGateway;
+        this.sessionLiveGateway = sessionLiveGateway;
         this.allowedOrigins = Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
                 .filter(value -> !value.isBlank())
@@ -29,6 +32,8 @@ public class WebSocketConfiguration implements WebSocketConfigurer {
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
         registry.addHandler(chatRealtimeGateway, "/ws/chat")
+                .setAllowedOrigins(allowedOrigins);
+        registry.addHandler(sessionLiveGateway, "/ws/sessions")
                 .setAllowedOrigins(allowedOrigins);
     }
 }

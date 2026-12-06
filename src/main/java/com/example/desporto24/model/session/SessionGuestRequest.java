@@ -9,6 +9,7 @@ import java.time.Instant;
 
 /** A real-world person requesting to attend, not a fictitious Jynlo profile. */
 @Entity
+@jakarta.persistence.EntityListeners(com.example.desporto24.websocket.SessionLiveEntityListener.class)
 @Table(name="session_guest_request",uniqueConstraints={
     @UniqueConstraint(name="uq_session_guest_name",columnNames={"session_id","normalized_name"}),
     @UniqueConstraint(name="uq_session_guest_receipt",columnNames={"receipt_hash"})

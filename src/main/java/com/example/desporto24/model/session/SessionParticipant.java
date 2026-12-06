@@ -10,6 +10,7 @@ import lombok.*;
 import java.time.Instant;
 
 @Entity
+@jakarta.persistence.EntityListeners(com.example.desporto24.websocket.SessionLiveEntityListener.class)
 @Table(
         name = "session_participant",
         uniqueConstraints = @UniqueConstraint(
