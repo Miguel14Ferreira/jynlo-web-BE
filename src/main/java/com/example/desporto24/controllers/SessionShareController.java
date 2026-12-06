@@ -62,6 +62,25 @@ public class SessionShareController {
     private CommunityRepository communities;
     @Autowired(required = false)
     private com.example.desporto24.repository.social.SocialPostRepository posts;
+    /** One link for everyone: with the organiser's guest token, people without an account can confirm too. */
+    @Autowired(required = false)
+    private com.example.desporto24.service.SessionGuestRequestService guests;
+    private static final Pattern GUEST_TOKEN = Pattern.compile("[A-Za-z0-9_-]{20,64}");
+
+    /** Test hook, like setCommunities. */
+    void setGuests(com.example.desporto24.service.SessionGuestRequestService guests) {
+        this.guests = guests;
+    }
+
+    /** The guest page's preview, or null when the token is missing, malformed or no longer valid. */
+    private SessionPublicPreviewResponse guestPreview(Long id, String guest) {
+        if (guests == null || guest == null || !GUEST_TOKEN.matcher(guest).matches()) return null;
+        try {
+            return guests.preview(id, guest);
+        } catch (RuntimeException invalid) {
+            return null;
+        }
+    }
 
     /** Test hook, like setCommunities. */
     void setPosts(com.example.desporto24.repository.social.SocialPostRepository posts) {
@@ -78,7 +97,15 @@ public class SessionShareController {
     }
 
     @GetMapping(value = "/sessions/{id}", produces = MediaType.TEXT_HTML_VALUE)
-    public ResponseEntity<String> session(@PathVariable Long id) {
+    public ResponseEntity<String> session(@PathVariable Long id,
+            @org.springframework.web.bind.annotation.RequestParam(name = "guest", required = false) String guest) {
+        SessionPublicPreviewResponse invited = guestPreview(id, guest);
+        if (invited != null) {
+            // Same card as a public game, and the person lands on the page where they can confirm without an account.
+            String q = "?guest=" + guest;
+            String image = apiUrl + "/api/share/sessions/" + id + "/image.png" + q + "&v=" + imageVersion(invited);
+            return html(siteUrl + "/sessions/" + id + q, apiUrl + "/api/share/sessions/" + id + q, cardFor(invited), image, true);
+        }
         Card card;
         String image = null;
         try {
@@ -99,10 +126,12 @@ public class SessionShareController {
      * reveals whether such a game exists.
      */
     @GetMapping(value = "/sessions/{id}/image.png", produces = MediaType.IMAGE_PNG_VALUE)
-    public ResponseEntity<byte[]> sessionImage(@PathVariable Long id) {
+    public ResponseEntity<byte[]> sessionImage(@PathVariable Long id,
+            @org.springframework.web.bind.annotation.RequestParam(name = "guest", required = false) String guest) {
         byte[] png;
+        SessionPublicPreviewResponse invited = guestPreview(id, guest);
         try {
-            png = ShareImageRenderer.session(sessionService.publicPreview(id));
+            png = ShareImageRenderer.session(invited != null ? invited : sessionService.publicPreview(id));
         } catch (SessionNotFound notPreviewable) {
             png = ShareImageRenderer.generic();
         }

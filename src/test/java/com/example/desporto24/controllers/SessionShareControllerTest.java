@@ -141,7 +141,7 @@ class SessionShareControllerTest {
     void openSessionShowsSportCityTimeAndFreeSpots() {
         when(sessionService.publicPreview(7L)).thenReturn(preview("Padel", "Lisboa", 4, 3, SessionStatus.OPEN));
 
-        ResponseEntity<String> response = controller.session(7L);
+        ResponseEntity<String> response = controller.session(7L, null);
         String body = response.getBody();
 
         assertEquals(200, response.getStatusCode().value());
@@ -157,12 +157,28 @@ class SessionShareControllerTest {
     }
 
     @Test
+    void guestLinkSharesTheRealCardAndLandsOnTheGuestPage() {
+        var guests = org.mockito.Mockito.mock(com.example.desporto24.service.SessionGuestRequestService.class);
+        controller.setGuests(guests);
+        String token = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
+        when(guests.preview(8L, token)).thenReturn(preview("Futsal", "Lisboa", 10, 4, SessionStatus.OPEN));
+        String body = controller.session(8L, token).getBody();
+        assertTrue(body.contains("og:title\" content=\"Futsal em Lisboa · "));
+        assertTrue(body.contains("rel=\"canonical\" href=\"https://d24sports.com/sessions/8?guest=" + token + "\""));
+        // A wrong token falls back to the normal (here hidden) card.
+        when(guests.preview(8L, "wrong-token-wrong-token-1")).thenThrow(new IllegalArgumentException("invalid"));
+        when(sessionService.publicPreview(8L)).thenThrow(new SessionNotFound("Session not found"));
+        String fallback = controller.session(8L, "wrong-token-wrong-token-1").getBody();
+        assertTrue(fallback.contains("rel=\"canonical\" href=\"https://d24sports.com/sessions/8\""));
+    }
+
+    @Test
     void sessionImageIsAPngAndHiddenGamesGetTheGenericPicture() {
         when(sessionService.publicPreview(7L)).thenReturn(preview("Padel", "Lisboa", 4, 3, SessionStatus.OPEN));
         when(sessionService.publicPreview(99L)).thenThrow(new SessionNotFound("Session not found"));
 
-        ResponseEntity<byte[]> game = controller.sessionImage(7L);
-        ResponseEntity<byte[]> hidden = controller.sessionImage(99L);
+        ResponseEntity<byte[]> game = controller.sessionImage(7L, null);
+        ResponseEntity<byte[]> hidden = controller.sessionImage(99L, null);
 
         assertEquals(200, game.getStatusCode().value());
         assertEquals("image/png", game.getHeaders().getContentType().toString());
@@ -175,7 +191,7 @@ class SessionShareControllerTest {
     void severalFreeSpotsUsePlural() {
         when(sessionService.publicPreview(7L)).thenReturn(preview("Futebol 7", "Porto", 14, 10, SessionStatus.OPEN));
 
-        assertTrue(controller.session(7L).getBody().contains("4 vagas livres."));
+        assertTrue(controller.session(7L, null).getBody().contains("4 vagas livres."));
     }
 
     @Test
@@ -184,9 +200,9 @@ class SessionShareControllerTest {
         when(sessionService.publicPreview(2L)).thenReturn(preview("Padel", "Lisboa", 4, 2, SessionStatus.CANCELLED));
         when(sessionService.publicPreview(3L)).thenReturn(preview("Padel", "Lisboa", 4, 4, SessionStatus.COMPLETED));
 
-        assertTrue(controller.session(1L).getBody().contains("Jogo completo."));
-        assertTrue(controller.session(2L).getBody().contains("Este jogo foi cancelado."));
-        assertTrue(controller.session(3L).getBody().contains("Este jogo já terminou."));
+        assertTrue(controller.session(1L, null).getBody().contains("Jogo completo."));
+        assertTrue(controller.session(2L, null).getBody().contains("Este jogo foi cancelado."));
+        assertTrue(controller.session(3L, null).getBody().contains("Este jogo já terminou."));
     }
 
     @Test
@@ -194,7 +210,7 @@ class SessionShareControllerTest {
         when(sessionService.publicPreview(7L)).thenReturn(
                 preview("\"><script>alert(1)</script>", "Braga & arredores", 4, 1, SessionStatus.OPEN));
 
-        String body = controller.session(7L).getBody();
+        String body = controller.session(7L, null).getBody();
 
         assertFalse(body.contains("<script>alert"));
         assertTrue(body.contains("&lt;script&gt;"));
@@ -205,7 +221,7 @@ class SessionShareControllerTest {
     void sessionThatCannotBePreviewedGetsTheGenericCardWithoutRevealingAnything() {
         when(sessionService.publicPreview(99L)).thenThrow(new SessionNotFound("Session not found"));
 
-        ResponseEntity<String> response = controller.session(99L);
+        ResponseEntity<String> response = controller.session(99L, null);
 
         assertEquals(200, response.getStatusCode().value());
         assertTrue(response.getBody().contains("og:title\" content=\"Jynlo — Join the game.\""));
@@ -218,7 +234,7 @@ class SessionShareControllerTest {
         when(sessionService.publicPreview(5L)).thenReturn(new SessionPublicPreviewResponse(
                 5L, " ", null, null, null, null, null, SessionStatus.OPEN, null));
 
-        String body = controller.session(5L).getBody();
+        String body = controller.session(5L, null).getBody();
 
         assertTrue(body.contains("og:title\" content=\"Jogo\""));
         assertTrue(body.contains("Junta-te a este jogo na Jynlo."));
