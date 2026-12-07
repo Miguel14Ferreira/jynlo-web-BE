@@ -253,6 +253,10 @@ class VenueBookingServiceTest {
         assertNotNull(paid.paidClaimedAt());
         assertThrows(ResponseStatusException.class, () -> service.confirmPaid(78L, "rui", true));
         assertNotNull(service.confirmPaid(78L, "ana", true).paidConfirmedAt());
+        // The player is told the venue received the payment (once).
+        verify(notifications).save(argThat(n -> "rui".equals(n.getUsername()) && "Pagamento confirmado".equals(n.getSubject())));
+        service.confirmPaid(78L, "ana", true);
+        verify(notifications, times(1)).save(argThat(n -> "Pagamento confirmado".equals(n.getSubject())));
     }
 
     @Test

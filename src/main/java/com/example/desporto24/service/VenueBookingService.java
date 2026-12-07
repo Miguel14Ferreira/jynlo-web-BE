@@ -409,8 +409,15 @@ public class VenueBookingService {
         VenueBookingRequest b = booking(bookingId);
         requireManager(b.getVenueId(), username);
         if (b.getStatus() != VenueBookingRequest.Status.CONFIRMED) throw conflict("Só reservas confirmadas se pagam.");
+        boolean wasConfirmed = b.getPaidConfirmedAt() != null;
         b.setPaidConfirmedAt(paid ? Instant.now() : null);
         bookings.save(b);
+        // The player hears it too (until now the change was only visible in their list).
+        if (paid && !wasConfirmed) {
+            String venueName = venues.findById(b.getVenueId()).map(Venue::getName).orElse("O recinto");
+            notify(b.getRequesterUsername(), b.getVenueId(), "Pagamento confirmado",
+                    venueName + " confirmou que recebeu o pagamento da reserva de " + when(b.getStartAt()) + ".");
+        }
         return bookingView(b);
     }
 
