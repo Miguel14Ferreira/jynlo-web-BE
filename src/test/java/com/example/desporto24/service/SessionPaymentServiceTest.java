@@ -233,6 +233,52 @@ class SessionPaymentServiceTest {
     }
 
     @Test
+    void inPersonGamesAskPlayersIfTheyPaidAndGuestsAreListedToTheOrganiserWithAPaymentLink() {
+        var notifications = mock(com.example.desporto24.repository.NotificationsRepository.class);
+        when(notifications.save(any())).thenAnswer(i -> i.getArgument(0));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "notifications", notifications);
+        var guestRepo = mock(com.example.desporto24.repository.session.SessionGuestRequestRepository.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "guestRequests", guestRepo);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "payTokens", new GuestPayTokens("test-secret"));
+        var guest = new com.example.desporto24.model.session.SessionGuestRequest();
+        guest.setId(55L);
+        guest.setDisplayName("Vasquinho");
+        when(guestRepo.findBySessionIdAndStatusOrderByCreatedAtAsc(7L,
+                com.example.desporto24.model.session.SessionGuestRequest.State.APPROVED)).thenReturn(List.of(guest));
+        service.setMethod(7L, "ana", "IN_PERSON", null);
+        clearInvocations(notifications);
+
+        assertEquals(3, service.sendPostGameReminder(7L, java.time.Instant.now()), "rui, bea and the organiser (guest)");
+        var captor = org.mockito.ArgumentCaptor.forClass(com.example.desporto24.register.Notifications.Notifications.class);
+        verify(notifications, times(3)).save(captor.capture());
+        assertTrue(captor.getAllValues().stream().anyMatch(n -> "rui".equals(n.getUsername())
+                && n.getSubject().startsWith("Já pagaste o jogo de") && n.getMessage().contains("Já paguei")));
+        assertTrue(captor.getAllValues().stream().anyMatch(n -> "ana".equals(n.getUsername())
+                && n.getSubject().equals("1 convidado sem conta ainda não pagou") && n.getMessage().startsWith("Vasquinho.")));
+
+        var row = service.get(7L, "ana").players().stream().filter(p -> p.guest()).findFirst().orElseThrow();
+        assertNotNull(row.payToken(), "the organiser can send the guest a personal payment link");
+        assertEquals(55L, new GuestPayTokens("test-secret").verify(7L, row.payToken()));
+        assertNull(new GuestPayTokens("test-secret").verify(8L, row.payToken()), "not valid for another game");
+        assertNull(new GuestPayTokens("other").verify(7L, row.payToken()), "cannot be forged");
+    }
+
+    @Test
+    void onlineGamesSayPayHere() {
+        var notifications = mock(com.example.desporto24.repository.NotificationsRepository.class);
+        when(notifications.save(any())).thenAnswer(i -> i.getArgument(0));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "notifications", notifications);
+        setup = new com.example.desporto24.model.session.SessionPaymentSetup();
+        setup.setSessionId(7L);
+        setup.setMethod("ONLINE");
+        clearInvocations(notifications);
+        assertEquals(2, service.sendPostGameReminder(7L, java.time.Instant.now()));
+        var captor = org.mockito.ArgumentCaptor.forClass(com.example.desporto24.register.Notifications.Notifications.class);
+        verify(notifications, times(2)).save(captor.capture());
+        assertTrue(captor.getValue().getMessage().startsWith("Paga aqui 4,00 €"), captor.getValue().getMessage());
+    }
+
+    @Test
     void theOrganiserHearsWhenAPlayerSaysTheyPaid() {
         var notifications = mock(com.example.desporto24.repository.NotificationsRepository.class);
         when(notifications.save(any())).thenAnswer(i -> i.getArgument(0));

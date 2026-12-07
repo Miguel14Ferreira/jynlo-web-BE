@@ -15,7 +15,7 @@ public interface SessionPaymentSetupRepository extends JpaRepository<SessionPaym
     @Query("""
             select p.sessionId from SessionPaymentSetup p, Session s
             where s.id = p.sessionId
-              and p.method = 'MBWAY'
+              and p.method in ('MBWAY', 'TRANSFER', 'ONLINE', 'IN_PERSON')
               and p.postGameReminderAt is null
               and s.gameDate > :after and s.gameDate <= :before
               and s.priceAmount > 0

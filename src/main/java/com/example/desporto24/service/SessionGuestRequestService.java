@@ -413,6 +413,77 @@ public class SessionGuestRequestService {
         if (receipt == null || !receipt.matches("[A-Za-z0-9_-]{43}")) throw invalid("Comprovativo inválido");
         SessionGuestRequest request = requests.findBySessionIdAndReceiptHash(sessionId, hash(receipt))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido não encontrado"));
+        return paymentOf(sessionId, request);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private GuestPayTokens payTokens;
+
+    /** Personal payment link sent by the organiser: proves "guest N of this game" on any phone. */
+    public record PayLinkInput(String payToken, String returnPath) {}
+    public record PayLinkPayment(String displayName, GuestPayment payment) {}
+
+    private SessionGuestRequest byPayToken(Long sessionId, String token) {
+        Long guestId = payTokens == null || sessionId == null ? null : payTokens.verify(sessionId, token);
+        if (guestId == null) throw invalid("Link de pagamento inválido");
+        SessionGuestRequest request = requests.findById(guestId)
+                .filter(r -> r.getSession() != null && sessionId.equals(r.getSession().getId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido não encontrado"));
+        return request;
+    }
+
+    @Transactional(readOnly = true)
+    public PayLinkPayment paymentByLink(Long sessionId, PayLinkInput input) {
+        SessionGuestRequest request = byPayToken(sessionId, input == null ? null : input.payToken());
+        return new PayLinkPayment(request.getDisplayName(), paymentOf(sessionId, request));
+    }
+
+    @Transactional
+    public com.example.desporto24.service.payment.OnlinePaymentService.Link checkoutByLink(Long sessionId, PayLinkInput input) {
+        SessionGuestRequest request = byPayToken(sessionId, input == null ? null : input.payToken());
+        if (request.getStatus() != SessionGuestRequest.State.APPROVED)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Só quem tem presença confirmada pode pagar");
+        if (onlinePayments == null)
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Os pagamentos na app ainda não estão ativos.");
+        return onlinePayments.checkoutForGuest(sessionId, request.getId(), request.getPaidConfirmedAt() != null,
+                input.returnPath());
+    }
+
+    /**
+     * Guests (no account) pay by coming back to the same invitation link. On the phone they confirmed with, the
+     * receipt already shows their payment; on another phone they pick their name among the guests who have not
+     * paid yet (only after the game, only with the invitation). Paying for someone else does no harm: the money
+     * goes to the organiser, who sees who paid.
+     */
+    public record InviteInput(String token, Long guestId) {}
+    public record UnpaidGuest(Long id, String displayName) {}
+    public record PayTokenView(String payToken) {}
+
+    @Transactional(readOnly = true)
+    public List<UnpaidGuest> unpaidGuestsByInvite(Long sessionId, InviteInput input) {
+        Session session = readableLink(sessionId, input == null ? null : input.token());
+        if (!SessionPaymentService.payOpen(session, Instant.now()) || session.getPriceAmount() == null
+                || session.getPriceAmount().signum() <= 0) return List.of();
+        return requests.findBySessionIdAndStatusOrderByCreatedAtAsc(sessionId, SessionGuestRequest.State.APPROVED).stream()
+                .filter(g -> g.getPaidConfirmedAt() == null)
+                .map(g -> new UnpaidGuest(g.getId(), g.getDisplayName()))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public PayTokenView payTokenByInvite(Long sessionId, InviteInput input) {
+        readableLink(sessionId, input == null ? null : input.token());
+        Long guestId = input.guestId();
+        SessionGuestRequest request = guestId == null ? null : requests.findById(guestId)
+                .filter(r -> r.getSession() != null && sessionId.equals(r.getSession().getId())
+                        && r.getStatus() == SessionGuestRequest.State.APPROVED)
+                .orElse(null);
+        if (request == null || payTokens == null)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Convidado não encontrado");
+        return new PayTokenView(payTokens.issue(sessionId, request.getId()));
+    }
+
+    private GuestPayment paymentOf(Long sessionId, SessionGuestRequest request) {
         if (request.getStatus() != SessionGuestRequest.State.APPROVED)
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Só quem tem presença confirmada vê o pagamento");
         Session session = sessions.findById(sessionId)

@@ -38,8 +38,13 @@ public class SessionPaymentService {
     public record Mine(Instant claimedAt, Instant confirmedAt) {}
     /** Players who confirmed through the WhatsApp link have no account: username is "guest:<id>". */
     /** paidOnline: paid inside the app (Stripe), so the organiser can refund it from the list. */
+    /** payToken: guests only, organiser only, while unpaid: the guest's personal payment link (see GuestPayTokens). */
     public record Player(String username, String profilePicUrl, Instant claimedAt, Instant confirmedAt,
-                         String displayName, boolean guest, boolean paidOnline) {
+                         String displayName, boolean guest, boolean paidOnline, String payToken) {
+        public Player(String username, String profilePicUrl, Instant claimedAt, Instant confirmedAt,
+                      String displayName, boolean guest, boolean paidOnline) {
+            this(username, profilePicUrl, claimedAt, confirmedAt, displayName, guest, paidOnline, null);
+        }
         public Player(String username, String profilePicUrl, Instant claimedAt, Instant confirmedAt,
                       String displayName, boolean guest) {
             this(username, profilePicUrl, claimedAt, confirmedAt, displayName, guest, false);
@@ -196,6 +201,15 @@ public class SessionPaymentService {
      * After the game: one notification to every player who has not paid yet, pointing to the
      * organiser's MB WAY number. Sent once per game (postGameReminderAt).
      */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private GuestPayTokens payTokens;
+
+    /**
+     * After the game, once per game (postGameReminderAt): every player with an account who has not paid is
+     * reminded, worded for how the game is paid (MB WAY or transfer to the organiser, «paga aqui» in the app,
+     * or «já pagaste?» when it is paid in person). Guests have no account to notify: the organiser is told who
+     * they are, and the payment list gives a personal payment link to send to each.
+     */
     @Transactional
     public int sendPostGameReminder(Long sessionId, Instant now) {
         SessionPaymentSetup setup = setups.findById(sessionId).orElse(null);
@@ -203,8 +217,15 @@ public class SessionPaymentService {
         if (setup == null || session == null || setup.getPostGameReminderAt() != null) return 0;
         setup.setPostGameReminderAt(now);
         setups.save(setup);
-        boolean transfer = TRANSFER.equals(setup.getMethod()) && setup.getIban() != null;
-        if (!transfer && (!MBWAY.equals(setup.getMethod()) || setup.getMbwayPhone() == null)) return 0;
+        if (session.getPriceAmount() == null || session.getPriceAmount().signum() <= 0) return 0;
+        String method = setup.getMethod();
+        boolean transfer = TRANSFER.equals(method) && setup.getIban() != null;
+        boolean mbway = MBWAY.equals(method) && setup.getMbwayPhone() != null;
+        boolean online = ONLINE.equals(method);
+        boolean inPerson = IN_PERSON.equals(method);
+        if (!transfer && !mbway && !online && !inPerson) return 0;
+        String amount = amountLabel(session.getPriceAmount());
+        String game = sport(session);
         List<SessionParticipant> players = active(sessionId).stream()
                 .filter(p -> p.getProfile() != null && !isOrganiser(session, p.getProfile()))
                 .toList();
@@ -215,9 +236,30 @@ public class SessionPaymentService {
         for (SessionParticipant player : players) {
             SessionParticipantPayment row = rows.get(player.getId());
             if (row != null && (row.getClaimedAt() != null || row.getConfirmedAt() != null)) continue;
-            notify(player.getProfile(), session, "Falta pagar o jogo de " + sport(session),
-                    "Toca aqui para pagar " + amountLabel(session.getPriceAmount())
-                            + (transfer ? " por transferência ao organizador." : " por MB WAY ao organizador."));
+            if (inPerson) {
+                notify(player.getProfile(), session, "Já pagaste o jogo de " + game + "?",
+                        "Se já pagaste " + amount + " ao organizador, toca aqui e marca «Já paguei».");
+            } else if (online) {
+                notify(player.getProfile(), session, "Falta pagar o jogo de " + game,
+                        "Paga aqui " + amount + ", por MB WAY ou cartão. Ficas marcado como pago automaticamente.");
+            } else {
+                notify(player.getProfile(), session, "Falta pagar o jogo de " + game,
+                        "Toca aqui para pagar " + amount
+                                + (transfer ? " por transferência ao organizador." : " por MB WAY ao organizador."));
+            }
+            sent++;
+        }
+        List<String> unpaidGuests = approvedGuests(sessionId).stream()
+                .filter(g -> g.getPaidConfirmedAt() == null)
+                .map(com.example.desporto24.model.session.SessionGuestRequest::getDisplayName)
+                .toList();
+        Profile organiser = session.getProfile();
+        if (!unpaidGuests.isEmpty() && organiser != null) {
+            String names = unpaidGuests.size() <= 4 ? String.join(", ", unpaidGuests)
+                    : String.join(", ", unpaidGuests.subList(0, 4)) + " e mais " + (unpaidGuests.size() - 4);
+            notify(organiser, session, unpaidGuests.size() == 1 ? "1 convidado sem conta ainda não pagou"
+                            : unpaidGuests.size() + " convidados sem conta ainda não pagaram",
+                    names + ". Não recebem avisos da Jynlo: reenvia-lhes o link do convite, que agora mostra como pagar.");
             sent++;
         }
         return sent;
@@ -420,7 +462,8 @@ public class SessionPaymentService {
                     row == null ? null : row.getClaimedAt(), row == null ? null : row.getConfirmedAt(),
                     p.getProfile().getUsername(), false, paidOnline.contains(p.getId()));
         }), guests.stream().map(g -> new Player("guest:" + g.getId(), null, null, g.getPaidConfirmedAt(),
-                g.getDisplayName(), true, guestsPaidOnline.contains(g.getId())))).toList();
+                g.getDisplayName(), true, guestsPaidOnline.contains(g.getId()),
+                g.getPaidConfirmedAt() == null && payTokens != null ? payTokens.issue(sessionId, g.getId()) : null))).toList();
         return new Payments(access.session().getPriceAmount(), access.organiser(),
                 setup == null ? null : setup.getMethod(), phone, mine, confirmed, players.size() + guests.size(), list,
                 access.organiser() && setup != null ? setup.getLastReminderAt() : null,

@@ -94,6 +94,33 @@ public class SessionGuestRequestController {
         return guests.guestCheckout(sessionId,body);
     }
 
+    /** Back on the invitation link after the game, on another phone: guests who still have to pay. */
+    @PostMapping("/guest-requests/unpaid")
+    public java.util.List<SessionGuestRequestService.UnpaidGuest> unpaidGuests(
+            @PathVariable Long sessionId,
+            @RequestBody SessionGuestRequestService.InviteInput body){
+        return guests.unpaidGuestsByInvite(sessionId,body);
+    }
+    @PostMapping("/guest-requests/pay-by-invite")
+    public SessionGuestRequestService.PayTokenView payByInvite(
+            @PathVariable Long sessionId,
+            @RequestBody SessionGuestRequestService.InviteInput body){
+        return guests.payTokenByInvite(sessionId,body);
+    }
+    /** Personal payment link the organiser sent to a guest (no account): how to pay, on any phone. */
+    @PostMapping("/guest-requests/pay-link")
+    public SessionGuestRequestService.PayLinkPayment payLink(
+            @PathVariable Long sessionId,
+            @RequestBody SessionGuestRequestService.PayLinkInput body){
+        return guests.paymentByLink(sessionId,body);
+    }
+    @PostMapping("/guest-requests/pay-link/checkout")
+    public com.example.desporto24.service.payment.OnlinePaymentService.Link payLinkCheckout(
+            @PathVariable Long sessionId,
+            @RequestBody SessionGuestRequestService.PayLinkInput body){
+        return guests.checkoutByLink(sessionId,body);
+    }
+
     @PostMapping("/guest-requests/payment")
     public SessionGuestRequestService.GuestPayment payment(
             @PathVariable Long sessionId,
