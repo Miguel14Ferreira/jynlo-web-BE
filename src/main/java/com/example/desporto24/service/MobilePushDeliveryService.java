@@ -99,6 +99,7 @@ public class MobilePushDeliveryService {
         // Re-evaluate account preferences at delivery time.
         var rules = preferences.get(account);
         if (!rules.inAppEnabled() || rules.disabledInAppTypes().contains(event.category())) return;
+        String conv = null;
         if ("CHAT_MESSAGE".equals(event.category())) {
             // A chat push without a trustworthy conversation reference cannot
             // be checked against per-conversation mutes: fail closed.
@@ -117,6 +118,7 @@ public class MobilePushDeliveryService {
                 kind="direct"; key=event.relatedUsername().toLowerCase(Locale.ROOT);
             } else return;
             if (mutes.silenced(account,kind,key)) return;
+            conv = kind + ":" + key;
         }
         if (("CALL_INCOMING".equals(event.category()) || "CALL_MISSED".equals(event.category()))
                 && event.relatedUsername() != null
@@ -134,8 +136,38 @@ public class MobilePushDeliveryService {
                     && ringFor(device.getPushToken(), event.relatedUsername(), device.getLanguage())) continue;
             if ("CALL_INCOMING".equals(event.category()) && device.getVoipToken() != null && voip != null
                     && ringIphone(device, event.relatedUsername())) continue;
-            deliver(device.getDeviceId(),device.getPushToken(), event.notificationId(), event.category(), device.getLanguage(), preview, avatar);
+            deliver(device.getDeviceId(),device.getPushToken(), event.notificationId(), event.category(), device.getLanguage(), preview, avatar, conv);
         }
+    }
+
+    /**
+     * Read on the website or another phone: a silent data push tells every phone of this account to remove that
+     * conversation's alerts from the notification tray (like WhatsApp). Carries only the conversation reference.
+     */
+    @Async("jynloPushExecutor")
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void conversationRead(com.example.desporto24.websocket.InboxOwnReadUpdatedEvent event) {
+        if (!enabled || accessToken == null || accessToken.isBlank() || event == null || event.username() == null
+                || event.kind() == null || event.conversationId() == null) return;
+        String conv = readReference(event.kind(), event.conversationId());
+        if (conv == null) return;
+        String account = event.username().toLowerCase(Locale.ROOT);
+        for (var device : devices.findTop20ByUsernameOrderByUpdatedAtDesc(account)) {
+            if (!account.equals(device.getUsername()) || device.getPushToken() == null) continue;
+            sendSilent(device.getPushToken(), Map.of("kind", "chat-read", "conv", conv));
+        }
+    }
+
+    /** Same reference the chat alerts carry ("direct:joao", "session:12"…); null for anything unexpected. */
+    static String readReference(String kind, String id) {
+        String k = kind.trim().toLowerCase(Locale.ROOT);
+        String v = id.trim();
+        if (k.equals("direct")) {
+            v = v.toLowerCase(Locale.ROOT);
+            return v.matches("[a-z0-9._ @-]{1,128}") ? "direct:" + v : null;
+        }
+        if (!java.util.Set.of("session", "community", "private", "team").contains(k) || !v.matches("[1-9][0-9]{0,18}")) return null;
+        return k + ":" + v;
     }
 
     /** The callee answered elsewhere, declined, or the caller gave up: stop the phone ringing. */
@@ -164,6 +196,28 @@ public class MobilePushDeliveryService {
         return sendData(token, Map.of("kind", "call", "caller", caller,
                 "title", en ? "Incoming call" : "Chamada a entrar",
                 "body", en ? caller + " is calling you" : caller + " está a ligar-te"), 45);
+    }
+
+    /** Nothing shown: Android delivers it to the app's background task; iOS wakes the app (content-available). */
+    boolean sendSilent(String token, Map<String, Object> data) {
+        try {
+            var payload = new java.util.LinkedHashMap<String, Object>();
+            payload.put("to", token);
+            payload.put("data", data);
+            // Normal priority: Android throttles apps that send high-priority pushes without showing anything.
+            payload.put("priority", "normal");
+            payload.put("_contentAvailable", true);
+            payload.put("ttl", 3600);
+            HttpRequest request = HttpRequest.newBuilder(EXPO_SEND)
+                    .timeout(Duration.ofSeconds(5))
+                    .header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer " + accessToken)
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(payload))).build();
+            return http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode() == 200;
+        } catch (Exception e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     private boolean sendData(String token, Map<String, Object> data, int ttl) {
@@ -237,7 +291,14 @@ public class MobilePushDeliveryService {
     }
 
     private void deliver(String deviceId,String token, Long notificationId, String category, String language, String[] preview, String image) {
+        deliver(deviceId, token, notificationId, category, language, preview, image, null);
+    }
+
+    private void deliver(String deviceId,String token, Long notificationId, String category, String language, String[] preview, String image, String conv) {
         String[] text = preview != null ? preview : text(category, language);
+        // Which conversation this alert belongs to, so reading it elsewhere can clear it from the phone (like WhatsApp).
+        var data = new java.util.LinkedHashMap<String, Object>(Map.of("kind", "notification", "id", notificationId));
+        if (conv != null) data.put("conv", conv);
         try {
             var payload = new java.util.LinkedHashMap<String, Object>(Map.of(
                     "to", token,
@@ -245,7 +306,7 @@ public class MobilePushDeliveryService {
                     "body", text[1],
                     "sound", "default",
                     "channelId", "jynlo-messages",
-                    "data", Map.of("kind", "notification", "id", notificationId)
+                    "data", data
             ));
             if ("CALL_INCOMING".equals(category)) {
                 // A ring is only useful while it rings: deliver now or not at all.
@@ -257,7 +318,8 @@ public class MobilePushDeliveryService {
             if (image != null && "CHAT_MESSAGE".equals(category)) {
                 // Android shows it as the large icon; iOS needs the app's notification extension (mutable content).
                 payload.put("richContent", Map.of("image", image));
-                payload.put("data", Map.of("kind", "notification", "id", notificationId, "senderAvatar", image));
+                data.put("senderAvatar", image);
+                payload.put("data", data);
                 payload.put("mutableContent", true);
             }
             byte[] body = json.writeValueAsBytes(payload);

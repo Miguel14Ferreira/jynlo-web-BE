@@ -179,4 +179,14 @@ class MobilePushDeliveryServiceTest {
         org.junit.jupiter.api.Assertions.assertNull(MobilePushDeliveryService.publicPhotoUrl("https://cdn.jynlo.example/p.jpg", api, ""),
                 "without a configured public media host only /media files are used");
     }
+
+    @Test
+    void readReferenceMatchesTheConversationTheAlertsCarry() {
+        org.junit.jupiter.api.Assertions.assertEquals("direct:joao.fresco", MobilePushDeliveryService.readReference("direct", "Joao.Fresco"));
+        org.junit.jupiter.api.Assertions.assertEquals("session:2103", MobilePushDeliveryService.readReference("SESSION", "2103"));
+        org.junit.jupiter.api.Assertions.assertEquals("team:7", MobilePushDeliveryService.readReference("team", "7"));
+        org.junit.jupiter.api.Assertions.assertNull(MobilePushDeliveryService.readReference("session", "abc"));
+        org.junit.jupiter.api.Assertions.assertNull(MobilePushDeliveryService.readReference("other", "1"));
+        org.junit.jupiter.api.Assertions.assertNull(MobilePushDeliveryService.readReference("direct", "<script>"));
+    }
 }
