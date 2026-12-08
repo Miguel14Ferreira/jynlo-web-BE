@@ -1,0 +1,15 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-08-venue-court-removed
+      author: jynlo
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: venue_court
+                columnName: removed_at
+      changes:
+        - addColumn:
+            tableName: venue_court
+            columns:
+              - column: {name: removed_at, type: TIMESTAMP WITH TIME ZONE}

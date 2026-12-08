@@ -33,6 +33,10 @@ public class VenueCourt {
     @Column(name = "active", nullable = false)
     private boolean active = true;
 
+    /** The venue removed this court: hidden from its setup, kept only so past bookings keep their court name. */
+    @Column(name = "removed_at")
+    private Instant removedAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 }

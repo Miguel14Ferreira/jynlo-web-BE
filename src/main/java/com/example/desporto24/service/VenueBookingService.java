@@ -233,7 +233,8 @@ public class VenueBookingService {
         requireSetupAccess(venueId, username);
         Optional<VenuePaymentSetup> setup = paymentSetups.findById(venueId);
         return new Offer(venueId, accepts(venueId),
-                courts.findByVenueIdOrderByIdAsc(venueId).stream().map(VenueBookingService::courtView).toList(),
+                courts.findByVenueIdOrderByIdAsc(venueId).stream().filter(c -> c.getRemovedAt() == null)
+                        .map(VenueBookingService::courtView).toList(),
                 hoursViews(venueId), setup.map(VenuePaymentSetup::getMethod).orElse(null),
                 setup.map(VenuePaymentSetup::getMbwayPhone).orElse(null),
                 policy(venueId).getCancelHours(), policy(venueId).getRefundMode());
@@ -307,12 +308,18 @@ public class VenueBookingService {
             VenueCourt saved = courts.save(court);
             kept.add(saved.getId());
         }
-        // Courts left out are switched off, never deleted: existing bookings keep their court.
+        // Courts left out are removed from the setup but never deleted: past bookings keep their court.
+        // A court with bookings still to come cannot be removed until those are cancelled.
+        List<VenueBookingRequest> upcoming = bookings.findTop200ByVenueIdAndStartAtAfterOrderByStartAtAsc(venueId, Instant.now());
         for (VenueCourt c : existing.values()) {
-            if (!kept.contains(c.getId()) && c.isActive()) {
-                c.setActive(false);
-                courts.save(c);
+            if (kept.contains(c.getId()) || c.getRemovedAt() != null) continue;
+            boolean busy = upcoming.stream().anyMatch(b -> c.getId().equals(b.getCourtId()) && HOLDING.contains(b.getStatus()));
+            if (busy) {
+                throw conflict("O " + c.getName() + " tem reservas marcadas. Cancela-as primeiro ou desliga o campo (“Disponível”).");
             }
+            c.setActive(false);
+            c.setRemovedAt(Instant.now());
+            courts.save(c);
         }
         return managerOffer(venueId, username);
     }

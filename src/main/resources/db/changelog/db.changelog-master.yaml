@@ -658,3 +658,5 @@ databaseChangeLog:
       file: db/changelog/changes/2026-12-08-venue-booking-pause.yaml
   - include:
       file: db/changelog/changes/2026-12-08-venue-cancellation-policy.yaml
+  - include:
+      file: db/changelog/changes/2026-12-08-venue-court-removed.yaml

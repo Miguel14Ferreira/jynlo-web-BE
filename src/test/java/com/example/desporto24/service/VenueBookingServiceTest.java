@@ -415,4 +415,24 @@ class VenueBookingServiceTest {
         verify(notifications).save(argThat(n -> "eva".equals(n.getUsername())
                 && "Reserva cancelada pelo recinto".equals(n.getSubject())));
     }
+
+    @Test
+    void aCourtLeftOutIsRemovedUnlessItStillHasBookings() {
+        VenueCourt one = new VenueCourt(); one.setId(9L); one.setVenueId(5L); one.setName("Campo 1"); one.setActive(true);
+        VenueCourt two = new VenueCourt(); two.setId(10L); two.setVenueId(5L); two.setName("Campo 2"); two.setActive(true);
+        when(courts.findByVenueIdOrderByIdAsc(5L)).thenReturn(List.of(one, two));
+        when(courts.save(any())).thenAnswer(i -> i.getArgument(0));
+        var keepOne = List.of(new VenueBookingService.CourtInput(9L, "Campo 1", "Padel", 2000, 60, true));
+
+        VenueBookingRequest held = new VenueBookingRequest();
+        held.setCourtId(10L); held.setStatus(VenueBookingRequest.Status.CONFIRMED);
+        when(bookings.findTop200ByVenueIdAndStartAtAfterOrderByStartAtAsc(eq(5L), any())).thenReturn(List.of(held));
+        assertThrows(ResponseStatusException.class, () -> service.saveCourts(5L, "ana", keepOne));
+        assertNull(two.getRemovedAt());
+
+        when(bookings.findTop200ByVenueIdAndStartAtAfterOrderByStartAtAsc(eq(5L), any())).thenReturn(List.of());
+        service.saveCourts(5L, "ana", keepOne);
+        assertNotNull(two.getRemovedAt());
+        assertFalse(two.isActive());
+    }
 }
