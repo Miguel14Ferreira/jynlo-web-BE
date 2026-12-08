@@ -126,8 +126,8 @@ public class MessageRequestService {
                 || (sessionContacts != null && sessionContacts.mayContact(me.getUsername(), other.getUsername()))
                 || directlyAllowed(me, other)) return new Availability(Mode.DIRECT, null);
         String mine = status(me.getId(), other.getId());
-        if ("PENDING".equals(mine)) return new Availability(Mode.PENDING, null);
-        if (mine != null && FINAL.contains(mine)) return new Availability(Mode.NOT_ALLOWED, "DECLINED");
+        // Instagram style: a declined request keeps looking pending to its sender.
+        if ("PENDING".equals(mine) || (mine != null && FINAL.contains(mine))) return new Availability(Mode.PENDING, null);
         // Someone who already wrote to me: answering accepts their request.
         if ("PENDING".equals(status(other.getId(), me.getId()))) return new Availability(Mode.RECEIVED, null);
         Policy policy = policy(other.getId());
@@ -204,13 +204,13 @@ public class MessageRequestService {
                 rs.getString(5), rs.getTimestamp(6).toInstant()), me.getId());
     }
 
-    /** Requests this account sent that are still waiting, so they show in its inbox like Instagram. */
+    /** Requests this account sent and that were not accepted, so they show in its inbox like Instagram (a decline is never revealed). */
     public List<IncomingRequest> sent(String username) {
         Profile me = profile(username);
         return jdbc.query("""
                 select r.id, p.username, p.full_name, p.profile_pic_url, r.first_text, r.created_at
                   from message_request r join profile p on p.id = r.recipient_id
-                 where r.sender_id = ? and r.status = 'PENDING'
+                 where r.sender_id = ? and r.status in ('PENDING', 'DECLINED')
                  order by r.created_at desc limit 100
                 """, (rs, i) -> new IncomingRequest(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4),
                 rs.getString(5), rs.getTimestamp(6).toInstant()), me.getId());
