@@ -61,6 +61,8 @@ public class VenueBookingService {
     /** Optional so older wiring and tests keep working; absent means no venue is ever paused. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.desporto24.repository.venue.VenueBookingPauseRepository pauses;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.repository.venue.VenueCancellationPolicyRepository policies;
 
     // ---- Views -------------------------------------------------------------------------
 
@@ -80,7 +82,14 @@ public class VenueBookingService {
     public record HoursView(int dayOfWeek, String openTime, String closeTime) {}
     /** paymentMethod: MBWAY, IN_PERSON or ONLINE (null = not set, pay at the venue); mbwayPhone only for its managers. */
     public record Offer(Long venueId, boolean acceptsBookings, List<CourtView> courts, List<HoursView> hours,
-                        String paymentMethod, String mbwayPhone) {}
+                        String paymentMethod, String mbwayPhone, Integer cancelHours, String refundMode) {
+        public Offer(Long venueId, boolean acceptsBookings, List<CourtView> courts, List<HoursView> hours,
+                     String paymentMethod, String mbwayPhone) {
+            this(venueId, acceptsBookings, courts, hours, paymentMethod, mbwayPhone, 0, VenueCancellationPolicy.MANUAL);
+        }
+    }
+    public record CancellationInput(Integer cancelHours, String refundMode) {}
+    static final Set<Integer> CANCEL_HOURS = Set.of(0, 2, 6, 12, 24, 48);
     public record Slot(Instant start, Instant end, boolean free) {}
     public record CourtSlots(Long courtId, String name, String sport, Integer priceCents, int slotMinutes, List<Slot> slots) {}
     public record DaySlots(Long venueId, String date, List<CourtSlots> courts) {}
@@ -214,7 +223,9 @@ public class VenueBookingService {
                 : List.of();
         List<HoursView> hourViews = accepts ? hoursViews(venueId) : List.of();
         String method = paymentSetups.findById(venueId).map(VenuePaymentSetup::getMethod).orElse(null);
-        return new Offer(venueId, accepts, courtViews, hourViews, accepts ? method : null, null);
+        VenueCancellationPolicy p = policy(venueId);
+        return new Offer(venueId, accepts, courtViews, hourViews, accepts ? method : null, null,
+                p.getCancelHours(), p.getRefundMode());
     }
 
     @Transactional(readOnly = true)
@@ -224,7 +235,39 @@ public class VenueBookingService {
         return new Offer(venueId, accepts(venueId),
                 courts.findByVenueIdOrderByIdAsc(venueId).stream().map(VenueBookingService::courtView).toList(),
                 hoursViews(venueId), setup.map(VenuePaymentSetup::getMethod).orElse(null),
-                setup.map(VenuePaymentSetup::getMbwayPhone).orElse(null));
+                setup.map(VenuePaymentSetup::getMbwayPhone).orElse(null),
+                policy(venueId).getCancelHours(), policy(venueId).getRefundMode());
+    }
+
+    /** The venue sets its own cancellation rules. */
+    @Transactional
+    public Offer saveCancellation(Long venueId, String username, CancellationInput input) {
+        requireSetupAccess(venueId, username);
+        if (policies == null) throw conflict("De momento não é possível guardar as regras.");
+        int hours = input == null || input.cancelHours() == null ? 0 : input.cancelHours();
+        if (!CANCEL_HOURS.contains(hours)) throw bad("Escolhe um prazo válido para cancelar.");
+        String mode = input == null || input.refundMode() == null ? VenueCancellationPolicy.MANUAL : input.refundMode().strip();
+        if (!Set.of(VenueCancellationPolicy.ALWAYS, VenueCancellationPolicy.NEVER, VenueCancellationPolicy.MANUAL).contains(mode)) {
+            throw bad("Escolhe o que acontece ao pagamento.");
+        }
+        VenueCancellationPolicy p = policies.findById(venueId).orElseGet(() -> {
+            var created = new VenueCancellationPolicy();
+            created.setVenueId(venueId);
+            return created;
+        });
+        p.setCancelHours(hours);
+        p.setRefundMode(mode);
+        p.setUpdatedAt(Instant.now());
+        policies.save(p);
+        return managerOffer(venueId, username);
+    }
+
+    VenueCancellationPolicy policy(Long venueId) {
+        if (policies != null && venueId != null) {
+            var found = policies.findById(venueId);
+            if (found.isPresent()) return found.get();
+        }
+        return new VenueCancellationPolicy();
     }
 
     @Transactional
@@ -630,15 +673,52 @@ public class VenueBookingService {
         if (!HOLDING.contains(b.getStatus())) throw conflict("Este pedido já não está ativo.");
         if (!b.getStartAt().isAfter(Instant.now())) throw conflict("Esta reserva já começou.");
         boolean wasConfirmed = b.getStatus() == VenueBookingRequest.Status.CONFIRMED;
+        VenueCancellationPolicy rules = policy(b.getVenueId());
+        // The venue's deadline applies to confirmed bookings; a request not yet answered can always be withdrawn.
+        if (wasConfirmed && rules.getCancelHours() > 0
+                && Instant.now().isAfter(b.getStartAt().minus(Duration.ofHours(rules.getCancelHours())))) {
+            throw conflict("O recinto só aceita cancelamentos até " + rules.getCancelHours()
+                    + " h antes. Fala diretamente com o recinto.");
+        }
         b.setStatus(VenueBookingRequest.Status.CANCELLED);
         b.setDecidedAt(Instant.now());
         bookings.save(b);
         if (wasConfirmed) markSessionCourt(b.getSessionId(), false);
+        // Nothing was given for an unanswered request, so it is always refunded; otherwise the venue's rule decides.
+        boolean refunded = !wasConfirmed || VenueCancellationPolicy.ALWAYS.equals(rules.getRefundMode());
+        if (refunded) refundAfterCommit(b.getId());
         String court = courts.findById(b.getCourtId()).map(VenueCourt::getName).orElse("campo");
+        String hint = wasConfirmed && VenueCancellationPolicy.MANUAL.equals(rules.getRefundMode())
+                ? " Se pagou na app, podes devolver o pagamento na reserva." : "";
         for (VenueManager m : managers.findByVenueId(b.getVenueId())) {
             notify(m.getUsername(), b.getVenueId(), "Reserva cancelada",
-                    username + " cancelou o " + court + " em " + when(b.getStartAt()) + ".");
+                    username + " cancelou o " + court + " em " + when(b.getStartAt()) + "." + hint);
         }
+        return bookingView(b);
+    }
+
+    /**
+     * The venue cancels a booking (confirmed or not yet answered) with a reason. Whether an in-app payment goes back
+     * is the venue's choice; the player is told either way.
+     */
+    @Transactional
+    public BookingView cancelByVenue(Long bookingId, String username, String reason, boolean refund) {
+        VenueBookingRequest b = booking(bookingId);
+        requireManager(b.getVenueId(), username);
+        if (!HOLDING.contains(b.getStatus())) throw conflict("Esta reserva já não está ativa.");
+        String why = reason == null ? "" : reason.strip();
+        if (why.length() < 3 || why.length() > 300) throw bad("Indica o motivo (3 a 300 caracteres).");
+        boolean wasConfirmed = b.getStatus() == VenueBookingRequest.Status.CONFIRMED;
+        b.setStatus(VenueBookingRequest.Status.CANCELLED);
+        b.setOwnerNote(why);
+        b.setDecidedAt(Instant.now());
+        bookings.save(b);
+        if (wasConfirmed) markSessionCourt(b.getSessionId(), false);
+        if (refund) refundAfterCommit(b.getId());
+        String venueName = venues.findById(b.getVenueId()).map(Venue::getName).orElse("O recinto");
+        notify(b.getRequesterUsername(), b.getVenueId(), "Reserva cancelada pelo recinto",
+                venueName + " cancelou a tua reserva para " + when(b.getStartAt()) + ". Motivo: " + why
+                        + (refund ? " Se pagaste na app, o pagamento vai ser devolvido." : ""));
         return bookingView(b);
     }
 

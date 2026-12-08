@@ -174,6 +174,19 @@ public class VenueBookingController {
         return service.cancel(id, auth.getName());
     }
 
+    public record VenueCancelBody(String reason, Boolean refund) {}
+
+    @PostMapping("/venue-bookings/{id}/venue-cancel")
+    public BookingView cancelByVenue(@PathVariable Long id, @RequestBody(required = false) VenueCancelBody body, Authentication auth) {
+        return service.cancelByVenue(id, auth.getName(), body == null ? null : body.reason(),
+                body != null && Boolean.TRUE.equals(body.refund()));
+    }
+
+    @PutMapping("/venues/{id}/management/cancellation")
+    public Offer saveCancellation(@PathVariable Long id, @RequestBody(required = false) CancellationInput body, Authentication auth) {
+        return service.saveCancellation(id, auth.getName(), body);
+    }
+
     @PostMapping("/venue-bookings/{id}/confirm")
     public BookingView confirm(@PathVariable Long id, @RequestBody(required = false) DecisionBody body, Authentication auth) {
         return service.decide(id, auth.getName(), true, body == null ? null : body.note());

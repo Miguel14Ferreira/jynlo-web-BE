@@ -1,0 +1,17 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-08-venue-cancellation-policy
+      author: jynlo
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: venue_cancellation_policy
+      changes:
+        - createTable:
+            tableName: venue_cancellation_policy
+            columns:
+              - column: {name: venue_id, type: BIGINT, constraints: {primaryKey: true, primaryKeyName: pk_venue_cancellation_policy, nullable: false, foreignKeyName: fk_venue_cancellation_policy_venue, references: venue(id), deleteCascade: true}}
+              - column: {name: cancel_hours, type: INT, defaultValueNumeric: 0, constraints: {nullable: false}}
+              - column: {name: refund_mode, type: VARCHAR(16), defaultValue: MANUAL, constraints: {nullable: false}}
+              - column: {name: updated_at, type: TIMESTAMP WITH TIME ZONE}

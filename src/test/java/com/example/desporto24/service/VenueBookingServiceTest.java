@@ -363,4 +363,56 @@ class VenueBookingServiceTest {
         verify(notifications).save(argThat(n -> "rui".equals(n.getUsername()) && "Reserva recusada".equals(n.getSubject())));
         verify(notifications).save(argThat(n -> "eva".equals(n.getUsername()) && "Reserva mantém-se".equals(n.getSubject())));
     }
+
+    private VenueBookingRequest confirmedFor(String who, Instant start) {
+        VenueBookingRequest b = new VenueBookingRequest();
+        b.setId(80L); b.setVenueId(5L); b.setCourtId(9L); b.setRequesterUsername(who);
+        b.setStartAt(start); b.setEndAt(start.plus(Duration.ofHours(1)));
+        b.setStatus(VenueBookingRequest.Status.CONFIRMED);
+        when(bookings.findById(80L)).thenReturn(java.util.Optional.of(b));
+        return b;
+    }
+
+    private void rules(int hours, String refund) {
+        var policies = mock(com.example.desporto24.repository.venue.VenueCancellationPolicyRepository.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "policies", policies);
+        var p = new com.example.desporto24.model.venue.VenueCancellationPolicy();
+        p.setVenueId(5L); p.setCancelHours(hours); p.setRefundMode(refund);
+        when(policies.findById(5L)).thenReturn(java.util.Optional.of(p));
+    }
+
+    @Test
+    void thePlayerCannotCancelAfterTheVenuesDeadline() {
+        rules(24, "ALWAYS");
+        var b = confirmedFor("rui", Instant.now().plus(Duration.ofHours(5)));
+        assertThrows(ResponseStatusException.class, () -> service.cancel(80L, "rui"));
+        assertEquals(VenueBookingRequest.Status.CONFIRMED, b.getStatus());
+    }
+
+    @Test
+    void cancellingInTimeRefundsOnlyWhenTheVenueSaysSo() {
+        rules(2, "ALWAYS");
+        confirmedFor("rui", Instant.now().plus(Duration.ofHours(5)));
+        service.cancel(80L, "rui");
+        verify(venueOnline).refundBooking(80L);
+
+        rules(2, "NEVER");
+        var again = confirmedFor("rui", Instant.now().plus(Duration.ofHours(5)));
+        clearInvocations(venueOnline);
+        service.cancel(80L, "rui");
+        assertEquals(VenueBookingRequest.Status.CANCELLED, again.getStatus());
+        verify(venueOnline, never()).refundBooking(any());
+    }
+
+    @Test
+    void theVenueCancelsWithAReasonAndChoosesWhetherToRefund() {
+        var b = confirmedFor("eva", Instant.now().plus(Duration.ofHours(3)));
+        assertThrows(ResponseStatusException.class, () -> service.cancelByVenue(80L, "ana", "", false));
+        service.cancelByVenue(80L, "ana", "Campo em obras", false);
+        assertEquals(VenueBookingRequest.Status.CANCELLED, b.getStatus());
+        assertEquals("Campo em obras", b.getOwnerNote());
+        verify(venueOnline, never()).refundBooking(any());
+        verify(notifications).save(argThat(n -> "eva".equals(n.getUsername())
+                && "Reserva cancelada pelo recinto".equals(n.getSubject())));
+    }
 }
