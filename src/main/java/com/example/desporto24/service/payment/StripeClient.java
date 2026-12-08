@@ -94,7 +94,14 @@ public class StripeClient {
     /** Stripe-hosted page on the organiser's account, with the payment methods they have turned on. */
     public CheckoutLink checkout(String accountId, int amountCents, String name, String successUrl, String cancelUrl,
                                  Map<String, String> metadata) {
+        return checkout(accountId, amountCents, name, successUrl, cancelUrl, metadata, null);
+    }
+
+    /** expiresAt: when Stripe closes the payment page (at least 30 minutes ahead; null = Stripe's default). */
+    public CheckoutLink checkout(String accountId, int amountCents, String name, String successUrl, String cancelUrl,
+                                 Map<String, String> metadata, java.time.Instant expiresAt) {
         Map<String, String> form = new LinkedHashMap<>();
+        if (expiresAt != null) form.put("expires_at", String.valueOf(expiresAt.getEpochSecond()));
         form.put("mode", "payment");
         // Payment methods come from the connected account's own Dashboard settings (card, MB WAY when it is on):
         // this API version no longer accepts payment_method_types on Checkout Sessions.

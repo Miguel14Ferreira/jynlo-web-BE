@@ -60,4 +60,11 @@ public class VenueBookingRequest {
     /** The venue confirms it received the payment. */
     @Column(name = "paid_confirmed_at")
     private Instant paidConfirmedAt;
+
+    /**
+     * Venues with automatic payment: the player pays when asking and the booking is confirmed by the payment.
+     * Until this time the slot is held for that payment; after it, an unpaid request is released.
+     */
+    @Column(name = "pay_by")
+    private Instant payBy;
 }

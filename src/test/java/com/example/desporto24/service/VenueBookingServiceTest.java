@@ -435,4 +435,42 @@ class VenueBookingServiceTest {
         assertNotNull(two.getRemovedAt());
         assertFalse(two.isActive());
     }
+
+    @Test
+    void withAutomaticPaymentThePlayerPaysWhenAskingAndThePaymentConfirms() {
+        when(bookings.overlapping(eq(9L), any(), any(), any())).thenReturn(List.of());
+        VenuePaymentSetup online = new VenuePaymentSetup();
+        online.setVenueId(5L); online.setMethod("ONLINE");
+        when(paymentSetups.findById(5L)).thenReturn(Optional.of(online));
+        when(venueOnline.venueCanReceive(5L)).thenReturn(true);
+
+        var view = service.request(5L, "rui", 9L, at(tomorrow, 9).toString(), null, null);
+        assertEquals("PENDING", view.status());
+        assertNotNull(view.payBy(), "the slot is held while the player pays");
+        verify(notifications, never()).save(argThat(n -> "ana".equals(n.getUsername())));
+
+        VenueBookingRequest waiting = new VenueBookingRequest();
+        waiting.setId(90L); waiting.setVenueId(5L); waiting.setCourtId(9L); waiting.setRequesterUsername("rui");
+        waiting.setStartAt(at(tomorrow, 9)); waiting.setEndAt(at(tomorrow, 10));
+        waiting.setStatus(VenueBookingRequest.Status.PENDING); waiting.setPayBy(Instant.now().plusSeconds(600));
+        when(bookings.findById(90L)).thenReturn(Optional.of(waiting));
+        assertThrows(ResponseStatusException.class, () -> service.decide(90L, "ana", true, null),
+                "the venue does not answer a request that is being paid");
+
+        service.onBookingPaid(new com.example.desporto24.service.payment.VenueOnlinePaymentService.BookingPaid(90L));
+        assertEquals(VenueBookingRequest.Status.CONFIRMED, waiting.getStatus());
+        assertNull(waiting.getPayBy());
+        verify(notifications).save(argThat(n -> "ana".equals(n.getUsername()) && "Nova reserva paga".equals(n.getSubject())));
+    }
+
+    @Test
+    void anUnpaidRequestGivesItsSlotBack() {
+        VenueBookingRequest late = new VenueBookingRequest();
+        late.setId(91L); late.setVenueId(5L); late.setCourtId(9L); late.setRequesterUsername("rui");
+        late.setStartAt(at(tomorrow, 9)); late.setStatus(VenueBookingRequest.Status.PENDING);
+        late.setPayBy(Instant.now().minusSeconds(60));
+        when(bookings.findTop100ByStatusAndPayByBefore(eq(VenueBookingRequest.Status.PENDING), any())).thenReturn(List.of(late));
+        service.releaseUnpaid();
+        assertEquals(VenueBookingRequest.Status.CANCELLED, late.getStatus());
+    }
 }

@@ -38,6 +38,8 @@ public class VenueBookingService {
     static final int MAX_PENDING_REQUESTS = 5;
     static final int BOOKING_WINDOW_DAYS = 60;
     static final Duration MIN_NOTICE = Duration.ofMinutes(30);
+    /** Automatic payment: how long a request holds its slot while the player pays (Stripe's payment page lasts 30+ min). */
+    static final Duration PAY_HOLD = Duration.ofMinutes(30);
     static final List<VenueBookingRequest.Status> HOLDING =
             List.of(VenueBookingRequest.Status.PENDING, VenueBookingRequest.Status.CONFIRMED);
     private static final Pattern TIME = Pattern.compile("^([01]\\d|2[0-3]):([0-5]\\d)$");
@@ -97,7 +99,7 @@ public class VenueBookingService {
                               String requesterUsername, Instant startAt, Instant endAt, String status,
                               Integer priceCents, String playerNote, String ownerNote, Long sessionId,
                               Instant createdAt, Instant decidedAt, String paymentMethod, String mbwayPhone,
-                              Instant paidClaimedAt, Instant paidConfirmedAt) {}
+                              Instant paidClaimedAt, Instant paidConfirmedAt, Instant payBy) {}
     public record VenueAvailability(Long venueId, String name, String city, String district, Double latitude,
                                     Double longitude, String paymentMethod, List<CourtSlots> courts,
                                     Integer cancelHours, String refundMode) {}
@@ -630,8 +632,11 @@ public class VenueBookingService {
         request.setPlayerNote(cleanNote);
         request.setSessionId(linkedSession);
         request.setCreatedAt(Instant.now());
+        // Automatic payment: the player pays now and the payment confirms the booking; the venue hears of it then.
+        boolean payNow = paysOnBooking(venueId, court.getPriceCents());
+        if (payNow) request.setPayBy(Instant.now().plus(PAY_HOLD));
         VenueBookingRequest saved = bookings.save(request);
-        for (VenueManager m : managers.findByVenueId(venueId)) {
+        if (!payNow) for (VenueManager m : managers.findByVenueId(venueId)) {
             notify(m.getUsername(), venueId, "Novo pedido de reserva",
                     username + " pediu o " + court.getName() + " em " + when(slot[0]) + ".");
         }
@@ -736,6 +741,7 @@ public class VenueBookingService {
         VenueBookingRequest b = booking(bookingId);
         requireManager(b.getVenueId(), username);
         if (b.getStatus() != VenueBookingRequest.Status.PENDING) throw conflict("Este pedido já foi respondido.");
+        if (b.getPayBy() != null) throw conflict("O jogador está a pagar esta reserva. Fica confirmada sozinha quando o pagamento chegar.");
         String cleanNote = note == null || note.isBlank() ? null : note.strip();
         if (cleanNote != null && cleanNote.length() > 300) throw bad("A mensagem pode ter até 300 caracteres.");
         if (confirm) {
@@ -757,6 +763,61 @@ public class VenueBookingService {
                         + when(b.getStartAt()) + "." + (confirm ? paymentHint(b) : "")
                         + (cleanNote == null ? "" : " Nota: " + cleanNote));
         return bookingView(b);
+    }
+
+    // ---- Automatic payment: pay when booking ------------------------------------------
+
+    /** The venue takes automatic payments and the court has a price: the player pays when asking. */
+    boolean paysOnBooking(Long venueId, Integer priceCents) {
+        if (onlinePayments == null || priceCents == null || priceCents < 50) return false;
+        boolean online = paymentSetups.findById(venueId).map(VenuePaymentSetup::getMethod)
+                .map(SessionPaymentService.ONLINE::equals).orElse(false);
+        return online && onlinePayments.venueCanReceive(venueId);
+    }
+
+    /** The payment arrived: a booking that waited for it is confirmed; one already released gets its money back. */
+    @org.springframework.context.event.EventListener
+    @Transactional
+    public void onBookingPaid(com.example.desporto24.service.payment.VenueOnlinePaymentService.BookingPaid event) {
+        VenueBookingRequest b = event == null || event.bookingId() == null ? null : bookings.findById(event.bookingId()).orElse(null);
+        if (b == null || b.getPayBy() == null) return;
+        if (b.getStatus() == VenueBookingRequest.Status.PENDING) {
+            b.setStatus(VenueBookingRequest.Status.CONFIRMED);
+            b.setPayBy(null);
+            b.setDecidedAt(Instant.now());
+            bookings.save(b);
+            markSessionCourt(b.getSessionId(), true);
+            String court = courts.findById(b.getCourtId()).map(VenueCourt::getName).orElse("campo");
+            String venueName = venues.findById(b.getVenueId()).map(Venue::getName).orElse("O recinto");
+            for (VenueManager m : managers.findByVenueId(b.getVenueId())) {
+                notify(m.getUsername(), b.getVenueId(), "Nova reserva paga",
+                        b.getRequesterUsername() + " reservou e pagou o " + court + " em " + when(b.getStartAt()) + ".");
+            }
+            notify(b.getRequesterUsername(), b.getVenueId(), "Reserva confirmada",
+                    "Pagamento recebido. A tua reserva em " + venueName + " para " + when(b.getStartAt()) + " está confirmada.");
+        } else {
+            // Paid after the slot was released or the request withdrawn: nothing was given, so the money goes back.
+            b.setPayBy(null);
+            bookings.save(b);
+            refundAfterCommit(b.getId());
+            notify(b.getRequesterUsername(), b.getVenueId(), "Pagamento devolvido",
+                    "O pagamento chegou depois de o pedido ter terminado, por isso vai ser devolvido.");
+        }
+    }
+
+    /** Requests whose automatic payment never came give their slot back. */
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelayString = "${jynlo.venues.pay-hold-check-ms:60000}",
+            initialDelayString = "${jynlo.venues.pay-hold-initial-delay-ms:45000}")
+    @Transactional
+    public void releaseUnpaid() {
+        for (VenueBookingRequest b : bookings.findTop100ByStatusAndPayByBefore(VenueBookingRequest.Status.PENDING, Instant.now())) {
+            b.setStatus(VenueBookingRequest.Status.CANCELLED);
+            b.setOwnerNote("O pagamento não foi concluído a tempo.");
+            b.setDecidedAt(Instant.now());
+            bookings.save(b);
+            notify(b.getRequesterUsername(), b.getVenueId(), "Reserva não concluída",
+                    "O pagamento da reserva para " + when(b.getStartAt()) + " não foi concluído a tempo e o horário ficou livre.");
+        }
     }
 
     // ---- The venue's presence on Jynlo: no costs, no lock-in -------------------------
@@ -965,7 +1026,7 @@ public class VenueBookingService {
                 b.getStatus().name(), b.getPriceCents(), b.getPlayerNote(), b.getOwnerNote(), b.getSessionId(),
                 b.getCreatedAt(), b.getDecidedAt(), setup.map(VenuePaymentSetup::getMethod).orElse(null),
                 payable ? setup.map(VenuePaymentSetup::getMbwayPhone).orElse(null) : null,
-                b.getPaidClaimedAt(), b.getPaidConfirmedAt());
+                b.getPaidClaimedAt(), b.getPaidConfirmedAt(), b.getPayBy());
     }
 
     private String paymentHint(VenueBookingRequest b) {

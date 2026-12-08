@@ -39,6 +39,12 @@ public class VenueOnlinePaymentService {
     private final VenueRepository venues;
     private final ProfileRepository profiles;
     private final String siteUrl;
+    /** Tells the booking side that a court booking was paid (it confirms bookings that wait for payment). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.context.ApplicationEventPublisher events;
+
+    /** A court booking was paid in the app. */
+    public record BookingPaid(Long bookingId) {}
 
     public VenueOnlinePaymentService(StripeClient stripe, VenueStripeAccountRepository accounts,
                                      VenueOnlinePaymentRepository payments, VenueBookingRequestRepository bookings,
@@ -101,7 +107,11 @@ public class VenueOnlinePaymentService {
         if (username == null || !booking.getRequesterUsername().equalsIgnoreCase(username)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Só quem fez a reserva a pode pagar.");
         }
-        if (booking.getStatus() != VenueBookingRequest.Status.CONFIRMED) {
+        boolean awaitingPayment = booking.getStatus() == VenueBookingRequest.Status.PENDING && booking.getPayBy() != null;
+        if (awaitingPayment && !booking.getPayBy().isAfter(Instant.now())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "O tempo para pagar acabou. Faz um novo pedido.");
+        }
+        if (!awaitingPayment && booking.getStatus() != VenueBookingRequest.Status.CONFIRMED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Só reservas confirmadas se pagam.");
         }
         if (booking.getPaidConfirmedAt() != null) throw new ResponseStatusException(HttpStatus.CONFLICT, "Esta reserva já está paga.");
@@ -119,8 +129,10 @@ public class VenueOnlinePaymentService {
         String back = siteUrl + "/menu/venue-bookings";
         Map<String, String> metadata = new LinkedHashMap<>();
         metadata.put("jynlo_booking_id", String.valueOf(booking.getId()));
+        // A booking that waits for its payment closes the payment page when the slot is released (Stripe needs 30+ minutes).
+        Instant expires = awaitingPayment ? max(booking.getPayBy(), Instant.now().plus(java.time.Duration.ofMinutes(31))) : null;
         StripeClient.CheckoutLink link = stripe.checkout(account.getStripeAccountId(), cents,
-                "Reserva de campo em " + venueName, back + "?pagamento=ok", back + "?pagamento=cancelado", metadata);
+                "Reserva de campo em " + venueName, back + "?pagamento=ok", back + "?pagamento=cancelado", metadata, expires);
         VenueOnlinePayment row = new VenueOnlinePayment();
         row.setCheckoutSessionId(link.id());
         row.setBookingId(booking.getId());
@@ -150,8 +162,11 @@ public class VenueOnlinePaymentService {
             if (b.getPaidConfirmedAt() == null) b.setPaidConfirmedAt(now);
             bookings.save(b);
         });
+        if (events != null) events.publishEvent(new BookingPaid(row.getBookingId()));
         return true;
     }
+
+    private static Instant max(Instant a, Instant b) { return a.isAfter(b) ? a : b; }
 
     /** True when the PaymentIntent belongs to a court booking (handled here), false to let games try. */
     boolean markRefunded(String paymentIntentId, String stripeAccount) {

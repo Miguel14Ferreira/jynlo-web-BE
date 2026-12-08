@@ -28,4 +28,7 @@ public interface VenueBookingRequestRepository extends JpaRepository<VenueBookin
 
     long countByRequesterUsernameIgnoreCaseAndStatusAndStartAtAfter(
             String username, VenueBookingRequest.Status status, Instant after);
+
+    /** Requests that waited for an automatic payment that never came. */
+    List<VenueBookingRequest> findTop100ByStatusAndPayByBefore(VenueBookingRequest.Status status, Instant before);
 }
