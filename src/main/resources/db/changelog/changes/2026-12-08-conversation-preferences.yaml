@@ -1,0 +1,52 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-08-conversation-preferences-v1
+      author: desporto24
+      comment: "WhatsApp-style per-user conversation list choices: pin, archive, delete for me, mark unread"
+      changes:
+        - createTable:
+            schemaName: desporto24
+            tableName: conversation_preference
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: username
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: conversation_kind
+                  type: varchar(16)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: conversation_key
+                  type: varchar(128)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: pinned_at
+                  type: timestamp with time zone
+              - column:
+                  name: archived_at
+                  type: timestamp with time zone
+              - column:
+                  name: cleared_at
+                  type: timestamp with time zone
+              - column:
+                  name: marked_unread
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            schemaName: desporto24
+            tableName: conversation_preference
+            columnNames: username, conversation_kind, conversation_key
+            constraintName: uq_conversation_preference

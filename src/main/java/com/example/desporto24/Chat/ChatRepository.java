@@ -18,6 +18,18 @@ public interface ChatRepository extends JpaRepository<Chat, Long> {
             + "OR (c.username1 = :recipient AND c.username2 = :sender) ORDER BY c.date ASC")
     List<Chat> findConversation(@Param("sender") String sender, @Param("recipient") String recipient);
 
+    /** Same conversation, only messages after a per-user "apagar para mim". */
+    @Query("SELECT c FROM Chat c WHERE ((c.username1 = :sender AND c.username2 = :recipient) "
+            + "OR (c.username1 = :recipient AND c.username2 = :sender)) AND c.date > :after ORDER BY c.date ASC")
+    List<Chat> findConversationAfter(@Param("sender") String sender, @Param("recipient") String recipient,
+                                     @Param("after") java.util.Date after);
+
+    @Query("SELECT c FROM Chat c WHERE ((c.username1 = :sender AND c.username2 = :recipient) "
+            + "OR (c.username1 = :recipient AND c.username2 = :sender)) AND c.date > :after")
+    Page<Chat> findConversationPageAfter(@Param("sender") String sender, @Param("recipient") String recipient,
+                                         @Param("after") java.util.Date after,
+                                         org.springframework.data.domain.Pageable pageable);
+
     @Query("SELECT c FROM Chat c WHERE (c.username1 = :sender AND c.username2 = :recipient) "
             + "OR (c.username1 = :recipient AND c.username2 = :sender)")
     Page<Chat> findConversationPage(@Param("sender") String sender,

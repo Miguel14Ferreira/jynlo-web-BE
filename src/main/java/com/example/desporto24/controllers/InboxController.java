@@ -53,6 +53,26 @@ public class InboxController {
     @PutMapping("/read")
     public InboxSummaryResponse markRead(
             @RequestBody @Valid InboxReadRequest request, Authentication authentication) {
-        return service.markRead(authentication.getName(), request);
+        InboxSummaryResponse response = service.markRead(authentication.getName(), request);
+        if (preferences != null) preferences.clearUnreadMark(authentication.getName(), request.kind(), request.id());
+        return response;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.service.ConversationPreferenceService preferences;
+
+    /** WhatsApp-style list choices of the signed-in user: pinned, archived, deleted for me, marked unread. */
+    @GetMapping("/preferences")
+    public List<com.example.desporto24.service.ConversationPreferenceService.Preference> preferences(Authentication authentication) {
+        return preferences == null ? List.of() : preferences.list(authentication.getName());
+    }
+
+    @PutMapping("/preferences")
+    public com.example.desporto24.service.ConversationPreferenceService.Preference updatePreference(
+            @RequestBody com.example.desporto24.service.ConversationPreferenceService.Change change,
+            Authentication authentication) {
+        if (preferences == null)
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE);
+        return preferences.update(authentication.getName(), change);
     }
 }

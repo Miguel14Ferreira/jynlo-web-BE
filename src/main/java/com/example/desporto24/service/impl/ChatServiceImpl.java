@@ -222,15 +222,33 @@ public class ChatServiceImpl implements ChatService {
     @Override
     public List<Chat> findChatMessages(String sender, String recipient) {
         requireFriendship(sender, recipient);
-
+        java.util.Optional<java.time.Instant> cleared = clearedAt(sender, recipient);
+        if (cleared.isPresent())
+            return chatRepository.findConversationAfter(sender, recipient, java.util.Date.from(cleared.get()));
         return chatRepository.findConversation(sender, recipient);
     }
 
     @Override
     public Page<Chat> findChatMessagesPage(String sender, String recipient, int page, int size) {
         requireFriendship(sender, recipient);
-        return chatRepository.findConversationPage(sender, recipient,
-                PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "date").and(Sort.by(Sort.Direction.DESC, "id"))));
+        PageRequest request = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "date").and(Sort.by(Sort.Direction.DESC, "id")));
+        java.util.Optional<java.time.Instant> cleared = clearedAt(sender, recipient);
+        if (cleared.isPresent())
+            return chatRepository.findConversationPageAfter(sender, recipient, java.util.Date.from(cleared.get()), request);
+        return chatRepository.findConversationPage(sender, recipient, request);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.service.ConversationPreferenceService conversationPreferences;
+
+    /** "Apagar para mim" hides the earlier history from this user only. */
+    private java.util.Optional<java.time.Instant> clearedAt(String me, String peer) {
+        if (conversationPreferences == null) return java.util.Optional.empty();
+        try {
+            return conversationPreferences.clearedAt(me, "direct", peer);
+        } catch (RuntimeException unavailable) {
+            return java.util.Optional.empty();
+        }
     }
 
     @Override
