@@ -43,6 +43,9 @@ public class VenueEditSuggestionService {
     private final VenueEditSuggestionRepository repository;
     private final VenueRepository venues;
     private final VenueEditDecisionNotificationService decisionNotifications;
+    /** The venue's own managers edit its details directly (it is their venue); everyone else suggests. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.repository.venue.VenueManagerRepository managers;
     // Do not inject the Jackson 2 mapper into Spring Boot 4's Jackson 3 HTTP context.
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -52,6 +55,8 @@ public class VenueEditSuggestionService {
                 || request.changes().size() > EDITABLE.size()) {
             throw bad(HttpStatus.BAD_REQUEST, "Seleciona pelo menos uma alteração");
         }
+        boolean owner = managers != null && managers.existsByVenueIdAndUsernameIgnoreCase(venueId, username);
+        if (owner) return applyByManager(venueId, request, username);
         if (request.reason() == null || request.reason().trim().length() < 10
                 || request.reason().trim().length() > 1000) {
             throw bad(HttpStatus.BAD_REQUEST, "Explica o motivo da alteração (10 a 1000 caracteres)");
@@ -141,6 +146,46 @@ public class VenueEditSuggestionService {
                 PageRequest.of(page, 20));
         return new VenueEditSuggestionPageResponse(
                 slice.getContent().stream().map(this::response).toList(), page, slice.hasNext());
+    }
+
+    /**
+     * A manager changes their own venue: applied at once and kept in the history as approved by them.
+     * No source link is needed for their own contact or location.
+     */
+    private VenueEditSuggestionResponse applyByManager(Long venueId, VenueEditSuggestionRequest request, String username) {
+        Venue venue = venues.findForEditReview(venueId)
+                .orElseThrow(() -> bad(HttpStatus.NOT_FOUND, "Recinto inexistente"));
+        boolean lat = request.changes().containsKey("latitude"), lng = request.changes().containsKey("longitude");
+        if (lat != lng) throw bad(HttpStatus.BAD_REQUEST, "Latitude e longitude têm de ser propostas juntas");
+        Map<String, String> before = new LinkedHashMap<>();
+        Map<String, String> after = new LinkedHashMap<>();
+        for (var entry : request.changes().entrySet()) {
+            String field = entry.getKey();
+            if (field == null || !EDITABLE.contains(field)) throw bad(HttpStatus.BAD_REQUEST, "Campo não editável");
+            String proposed = validate(field, entry.getValue());
+            String current = value(venue, field);
+            if (!Objects.equals(current, proposed)) { before.put(field, current); after.put(field, proposed); }
+        }
+        if (after.isEmpty()) throw bad(HttpStatus.BAD_REQUEST, "Nenhuma alteração efetiva");
+        after.forEach((field, value) -> setValue(venue, field, value));
+        venues.save(venue);
+        String reason = request.reason() == null || request.reason().isBlank()
+                ? "Atualizado pelo responsável do recinto" : request.reason().trim();
+        Instant now = Instant.now();
+        var record = VenueEditSuggestion.builder()
+                .venue(venue)
+                .beforeJson(json(before))
+                .changesJson(json(after))
+                .reason(reason.length() > 1000 ? reason.substring(0, 1000) : reason)
+                .sourceUrl(validateSourceUrl(request.sourceUrl()))
+                .submittedByUsername(username)
+                .submittedAt(now)
+                .status(VenueEditSuggestion.Status.APPROVED)
+                .build();
+        record.setReviewedByUsername(username);
+        record.setReviewedAt(now);
+        record.setDecisionNote("Aplicado pelo responsável do recinto.");
+        return response(repository.save(record));
     }
 
     /**

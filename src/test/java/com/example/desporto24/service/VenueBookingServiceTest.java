@@ -332,4 +332,35 @@ class VenueBookingServiceTest {
         when(managers.findByVenueId(5L)).thenReturn(List.of());
         assertFalse(service.accepts(5L));
     }
+
+    @Test
+    void aPausedVenueKeepsItsSetupButStopsTakingBookings() {
+        var pauses = mock(com.example.desporto24.repository.venue.VenueBookingPauseRepository.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "pauses", pauses);
+        when(pauses.existsById(5L)).thenReturn(true);
+        assertFalse(service.accepts(5L));
+        when(courts.venuesAcceptingBookings()).thenReturn(List.of(5L));
+        assertTrue(service.venuesAcceptingBookings().isEmpty());
+        when(pauses.existsById(5L)).thenReturn(false);
+        assertTrue(service.accepts(5L));
+    }
+
+    @Test
+    void theLastManagerLeavingDeclinesOpenRequestsAndTellsConfirmedPlayers() {
+        VenueBookingRequest open = new VenueBookingRequest();
+        open.setId(70L); open.setVenueId(5L); open.setCourtId(9L); open.setRequesterUsername("rui");
+        open.setStartAt(at(tomorrow, 10)); open.setStatus(VenueBookingRequest.Status.PENDING);
+        VenueBookingRequest held = new VenueBookingRequest();
+        held.setId(71L); held.setVenueId(5L); held.setCourtId(9L); held.setRequesterUsername("eva");
+        held.setStartAt(at(tomorrow, 11)); held.setStatus(VenueBookingRequest.Status.CONFIRMED);
+        when(bookings.findTop200ByVenueIdAndStartAtAfterOrderByStartAtAsc(eq(5L), any())).thenReturn(List.of(open, held));
+
+        service.leave(5L, "ana");
+
+        verify(managers).delete(any(VenueManager.class));
+        assertEquals(VenueBookingRequest.Status.DECLINED, open.getStatus());
+        assertEquals(VenueBookingRequest.Status.CONFIRMED, held.getStatus(), "a confirmed booking stands with the venue");
+        verify(notifications).save(argThat(n -> "rui".equals(n.getUsername()) && "Reserva recusada".equals(n.getSubject())));
+        verify(notifications).save(argThat(n -> "eva".equals(n.getUsername()) && "Reserva mantém-se".equals(n.getSubject())));
+    }
 }

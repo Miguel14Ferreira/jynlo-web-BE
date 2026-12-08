@@ -41,6 +41,21 @@ class VenueEditSuggestionServiceTest {
 
 
     @Test
+    void theVenuesOwnManagerChangesItDirectly() {
+        var managers = mock(com.example.desporto24.repository.venue.VenueManagerRepository.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "managers", managers);
+        when(managers.existsByVenueIdAndUsernameIgnoreCase(5L, "dono")).thenReturn(true);
+        when(venues.findForEditReview(5L)).thenReturn(java.util.Optional.of(venue));
+        when(submissions.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        var result = service.submit(5L, new VenueEditSuggestionRequest(
+                java.util.Map.of("name", "Monsaraz Padel Club"), "Nome oficial do clube", null), "dono");
+        assertEquals("Monsaraz Padel Club", venue.getName(), "applied at once, no moderation");
+        assertEquals("APPROVED", result.status());
+        verify(venues).save(venue);
+    }
+
+    @Test
     void decisionHistoryReturnsOnlyCompletedModerationRecordsAndAttestation() {
         var approved = submitted("Campo Original", "Campo Corrigido");
         approved.setStatus(VenueEditSuggestion.Status.APPROVED);

@@ -58,12 +58,21 @@ public class VenueBookingService {
     private final ApplicationEventPublisher events;
     private final VenuePlayerBlockRepository blocks;
     private final com.example.desporto24.service.payment.VenueOnlinePaymentService onlinePayments;
+    /** Optional so older wiring and tests keep working; absent means no venue is ever paused. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.repository.venue.VenueBookingPauseRepository pauses;
 
     // ---- Views -------------------------------------------------------------------------
 
     /** adminSetup: a Jynlo administrator who is not a manager may still set up courts, hours and payment for the venue. */
+    /** paused: the venue stopped taking new bookings for now; upcomingConfirmed: confirmed bookings still to come (managers only). */
     public record ManagementStatus(boolean manager, String claimStatus, String decisionNote, boolean acceptsBookings,
-                                   boolean adminSetup) {}
+                                   boolean adminSetup, boolean paused, int upcomingConfirmed) {
+        public ManagementStatus(boolean manager, String claimStatus, String decisionNote, boolean acceptsBookings,
+                                boolean adminSetup) {
+            this(manager, claimStatus, decisionNote, acceptsBookings, adminSetup, false, 0);
+        }
+    }
     public record ClaimView(Long id, Long venueId, String venueName, String venueCity, String username,
                             String roleDescription, String contactPhone, String status, Instant createdAt,
                             Instant decidedAt, String decidedBy, String decisionNote) {}
@@ -126,7 +135,7 @@ public class VenueBookingService {
                 : claims.findFirstByVenueIdAndUsernameIgnoreCaseOrderByCreatedAtDesc(venueId, username);
         return new ManagementStatus(manager, last.map(c -> c.getStatus().name()).orElse(null),
                 last.map(VenueOwnershipClaim::getDecisionNote).orElse(null), accepts(venueId),
-                !manager && admin(username));
+                !manager && admin(username), paused(venueId), manager ? upcomingConfirmed(venueId).size() : 0);
     }
 
     @Transactional(readOnly = true)
@@ -437,7 +446,7 @@ public class VenueBookingService {
 
     @Transactional(readOnly = true)
     public List<Long> venuesAcceptingBookings() {
-        return courts.venuesAcceptingBookings();
+        return courts.venuesAcceptingBookings().stream().filter(id -> !paused(id)).toList();
     }
 
     // ---- Slots and requests ------------------------------------------------------------
@@ -478,7 +487,7 @@ public class VenueBookingService {
         LocalTime fromTime = from == null || from.isBlank() ? null : time(from);
         LocalTime toTime = to == null || to.isBlank() ? null : time(to);
         List<VenueAvailability> result = new ArrayList<>();
-        for (Long venueId : courts.venuesAcceptingBookings()) {
+        for (Long venueId : venuesAcceptingBookings()) {
             Venue venue = venues.findById(venueId).orElse(null);
             if (venue == null || !accepts(venueId)) continue;
             if (!placeKey.isEmpty() && !fold(venue.getCity()).contains(placeKey)
@@ -661,10 +670,76 @@ public class VenueBookingService {
         return bookingView(b);
     }
 
+    // ---- The venue's presence on Jynlo: no costs, no lock-in -------------------------
+
+    /**
+     * Pause (or resume) new bookings. Courts, hours and payment stay as they are; players just stop seeing free slots.
+     * Requests already made and confirmed bookings are not touched.
+     */
+    @Transactional
+    public ManagementStatus pause(Long venueId, String username, boolean paused) {
+        requireManager(venueId, username);
+        if (pauses == null) throw conflict("De momento não é possível pausar as reservas.");
+        if (paused) {
+            if (pauses.findById(venueId).isEmpty()) {
+                var row = new com.example.desporto24.model.venue.VenueBookingPause();
+                row.setVenueId(venueId);
+                row.setPausedAt(Instant.now());
+                row.setPausedBy(username);
+                pauses.save(row);
+            }
+        } else {
+            pauses.deleteById(venueId);
+        }
+        return status(venueId, username);
+    }
+
+    /**
+     * Stop managing the venue. The venue page stays in the directory as it was. When the last manager leaves,
+     * open requests are declined (with any in-app payment refunded) and players with confirmed bookings are told
+     * that the booking stands with the venue itself.
+     */
+    @Transactional
+    public void leave(Long venueId, String username) {
+        requireManager(venueId, username);
+        List<VenueManager> all = managers.findByVenueId(venueId);
+        all.stream().filter(m -> m.getUsername().equalsIgnoreCase(username)).forEach(managers::delete);
+        boolean lastOne = all.stream().noneMatch(m -> !m.getUsername().equalsIgnoreCase(username));
+        if (!lastOne) return;
+        if (pauses != null) pauses.findById(venueId).ifPresent(pauses::delete);
+        String venueName = venue(venueId).getName();
+        Instant now = Instant.now();
+        for (VenueBookingRequest b : bookings.findTop200ByVenueIdAndStartAtAfterOrderByStartAtAsc(venueId, now)) {
+            if (b.getStatus() == VenueBookingRequest.Status.PENDING) {
+                b.setStatus(VenueBookingRequest.Status.DECLINED);
+                b.setOwnerNote("O recinto deixou de receber reservas pela Jynlo.");
+                b.setDecidedAt(now);
+                bookings.save(b);
+                refundAfterCommit(b.getId());
+                notify(b.getRequesterUsername(), venueId, "Reserva recusada",
+                        venueName + " deixou de receber reservas pela Jynlo, por isso o teu pedido para "
+                                + when(b.getStartAt()) + " foi recusado.");
+            } else if (b.getStatus() == VenueBookingRequest.Status.CONFIRMED) {
+                notify(b.getRequesterUsername(), venueId, "Reserva mantém-se",
+                        venueName + " deixou de gerir as reservas pela Jynlo. A tua reserva para "
+                                + when(b.getStartAt()) + " continua combinada com o recinto; fala com eles se precisares de alterar.");
+            }
+        }
+    }
+
+    private boolean paused(Long venueId) {
+        return pauses != null && venueId != null && pauses.existsById(venueId);
+    }
+
+    private List<VenueBookingRequest> upcomingConfirmed(Long venueId) {
+        return bookings.findTop200ByVenueIdAndStartAtAfterOrderByStartAtAsc(venueId, Instant.now()).stream()
+                .filter(b -> b.getStatus() == VenueBookingRequest.Status.CONFIRMED).toList();
+    }
+
     // ---- Helpers -----------------------------------------------------------------------
 
     boolean accepts(Long venueId) {
-        return !managers.findByVenueId(venueId).isEmpty()
+        return !paused(venueId) && !managers.findByVenueId(venueId).isEmpty()
                 && !courts.findByVenueIdAndActiveTrueOrderByIdAsc(venueId).isEmpty()
                 && !hours.findByVenueIdOrderByDayOfWeekAscOpenTimeAsc(venueId).isEmpty();
     }

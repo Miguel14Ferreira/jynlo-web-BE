@@ -55,6 +55,18 @@ public class VenueBookingController {
         return service.status(id, auth.getName());
     }
 
+    public record PauseBody(Boolean paused) {}
+
+    @PutMapping("/venues/{id}/management/pause")
+    public ManagementStatus pause(@PathVariable Long id, @RequestBody(required = false) PauseBody body, Authentication auth) {
+        return service.pause(id, auth.getName(), body == null || !Boolean.FALSE.equals(body.paused()));
+    }
+
+    @DeleteMapping("/venues/{id}/management")
+    public void leave(@PathVariable Long id, Authentication auth) {
+        service.leave(id, auth.getName());
+    }
+
     @PostMapping("/venues/{id}/claims")
     public ClaimView claim(@PathVariable Long id, @RequestBody ClaimRequest body, Authentication auth) {
         return service.claim(id, auth.getName(), body == null ? null : body.roleDescription(),
