@@ -99,7 +99,8 @@ public class VenueBookingService {
                               Instant createdAt, Instant decidedAt, String paymentMethod, String mbwayPhone,
                               Instant paidClaimedAt, Instant paidConfirmedAt) {}
     public record VenueAvailability(Long venueId, String name, String city, String district, Double latitude,
-                                    Double longitude, String paymentMethod, List<CourtSlots> courts) {}
+                                    Double longitude, String paymentMethod, List<CourtSlots> courts,
+                                    Integer cancelHours, String refundMode) {}
     public record BlockView(Long id, String username, String reason, Instant createdAt, String createdBy) {}
     public record ManagedVenue(Long venueId, String name, String city, long pendingRequests, boolean acceptsBookings) {}
 
@@ -559,8 +560,9 @@ public class VenueBookingService {
             }
             if (open.isEmpty()) continue;
             String method = paymentSetups.findById(venueId).map(VenuePaymentSetup::getMethod).orElse(null);
+            VenueCancellationPolicy rules = policy(venueId);
             result.add(new VenueAvailability(venueId, venue.getName(), venue.getCity(), venue.getDistrict(),
-                    venue.getLatitude(), venue.getLongitude(), method, open));
+                    venue.getLatitude(), venue.getLongitude(), method, open, rules.getCancelHours(), rules.getRefundMode()));
         }
         result.sort(Comparator.comparing((VenueAvailability v) -> v.courts().stream()
                 .map(c -> c.slots().get(0).start()).min(Comparator.naturalOrder()).orElse(Instant.MAX))
