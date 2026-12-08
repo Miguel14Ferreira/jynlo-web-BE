@@ -1505,6 +1505,25 @@ public class SessionServiceImpl implements SessionService {
 
     @Override
     @Transactional
+    public void withdrawByAdmin(Long sessionId, String admin, String reason) {
+        String why = reason == null ? "" : reason.strip();
+        if (why.length() < 3 || why.length() > 300) throw new IllegalArgumentException("Indica o motivo (3 a 300 caracteres).");
+        Session session = sessionRepository.findByIdForUpdate(sessionId)
+                .orElseThrow(() -> new SessionNotFound("Session not found"));
+        if (session.getStatus() == SessionStatus.CANCELLED) return;
+        if (session.getStatus() == SessionStatus.COMPLETED) {
+            throw new IllegalStateException("Completed sessions cannot be cancelled");
+        }
+        session.setStatus(SessionStatus.CANCELLED);
+        session.setUpdatedAt(Instant.now());
+        sessionRepository.save(session);
+        sessionNotificationService.notifyWithdrawnByAdmin(session, why);
+        refundAfterCancel(session.getId());
+        log.info("Session {} withdrawn by admin {}: {}", sessionId, admin, why);
+    }
+
+    @Override
+    @Transactional
     public void complete(Long sessionId, String username) {
         Session session = sessionRepository.findByIdForUpdate(sessionId)
                 .orElseThrow(() -> new SessionNotFound("Session not found"));

@@ -177,4 +177,17 @@ class SessionMineServiceTest {
                 session.getStatus()
         );
     }
+
+    @Test
+    void anAdminWithdrawsAGameWithAReasonAndEveryoneIsTold() {
+        Session game = new Session();
+        game.setId(2202L);
+        game.setStatus(SessionStatus.OPEN);
+        org.mockito.Mockito.lenient().when(sessionRepository.findByIdForUpdate(2202L)).thenReturn(Optional.of(game));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> service.withdrawByAdmin(2202L, "admin", ""));
+        service.withdrawByAdmin(2202L, "admin", "Jogo de teste");
+        org.junit.jupiter.api.Assertions.assertEquals(SessionStatus.CANCELLED, game.getStatus());
+        org.mockito.Mockito.verify(sessionNotificationService).notifyWithdrawnByAdmin(game, "Jogo de teste");
+    }
 }

@@ -49,6 +49,11 @@ public interface SessionService {
     SessionDetailResponse openRegistration(Long sessionId, String username);
     void leave(Long sessionId, String username);
     void cancel(Long sessionId, String username);
+
+    /** Administrators withdraw a game (test or abusive games); the organiser and players are told why. */
+    default void withdrawByAdmin(Long sessionId, String admin, String reason) {
+        throw new UnsupportedOperationException();
+    }
     void complete(Long sessionId, String username);
     void reportDidNotOccur(Long sessionId, String username);
     void reportProblem(Long sessionId, SessionProblemType type, String details, String username);

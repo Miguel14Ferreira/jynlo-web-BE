@@ -84,6 +84,27 @@ public class SessionNotificationService {
         ));
     }
 
+    /** The Jynlo team withdrew the game (for example a test game): everyone in it, organiser included, is told why. */
+    @Transactional
+    public void notifyWithdrawnByAdmin(Session session, String reason) {
+        Map<String, Profile> affected = new LinkedHashMap<>();
+        participantRepository.findBySessionIdAndStateOrderByJoinedAtAsc(session.getId(), ParticipantState.ACTIVE)
+                .stream().map(p -> p.getProfile())
+                .filter(p -> p != null && p.getUsername() != null)
+                .forEach(p -> affected.putIfAbsent(p.getUsername(), p));
+        waitlistRepository.findBySessionIdOrderByPriorityTierAscCreatedAtAsc(session.getId())
+                .stream().map(w -> w.getProfile())
+                .filter(p -> p != null && p.getUsername() != null)
+                .forEach(p -> affected.putIfAbsent(p.getUsername(), p));
+        if (session.getProfile() != null && session.getProfile().getUsername() != null) {
+            affected.putIfAbsent(session.getProfile().getUsername(), session.getProfile());
+        }
+        String sport = safePublicLabel(session.getSport(), "desporto");
+        affected.values().forEach(profile -> save(profile, session, NotificationType.SESSION_CANCELLED,
+                "Sessão de " + sport + " retirada",
+                "A equipa Jynlo retirou esta sessão. Motivo: " + reason));
+    }
+
     /** Distinguish automatic minimum enforcement from organiser cancellation. */
     @Transactional
     public void notifyInsufficientPlayers(Session session, int minimum) {
