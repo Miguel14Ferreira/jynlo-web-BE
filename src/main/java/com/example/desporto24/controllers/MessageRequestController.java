@@ -66,6 +66,13 @@ public class MessageRequestController {
         return ResponseEntity.noContent().build();
     }
 
+    /** The sender removes a request they sent (withdrawn if still pending, only hidden if declined). */
+    @PostMapping("/{id}/withdraw")
+    public ResponseEntity<Void> withdraw(@PathVariable Long id, Authentication auth) {
+        requests.withdraw(id, auth.getName());
+        return ResponseEntity.noContent().build();
+    }
+
     /** People this account can chat with through an accepted message request (both directions). */
     @GetMapping("/accepted")
     public List<MessageRequestService.AcceptedPeer> accepted(Authentication auth) {

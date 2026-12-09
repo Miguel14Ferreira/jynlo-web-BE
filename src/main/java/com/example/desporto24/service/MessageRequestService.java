@@ -14,6 +14,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -32,7 +33,8 @@ public class MessageRequestService {
     /** Someone this account can chat with because a message request between them was accepted. */
     public record AcceptedPeer(String username, String fullName, String nickname, String profilePicUrl, boolean friend) {}
 
-    private static final Set<String> FINAL = Set.of("DECLINED");
+    /** A declined request stays pending to its sender, also once they hide it: they can never send it again. */
+    private static final Set<String> FINAL = Set.of("DECLINED", "DECLINED_HIDDEN");
     private final JdbcTemplate jdbc;
     private final ProfileRepository profiles;
     private final UserBlockService blocks;
@@ -157,7 +159,12 @@ public class MessageRequestService {
                 Integer.class, me.getId(), Timestamp.from(Instant.now().minus(24, ChronoUnit.HOURS)));
         if (today != null && today >= (young ? 5 : 30))
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Chegaste ao limite de pedidos de mensagem por hoje.");
-        jdbc.update("""
+        // One row per pair: a request its sender withdrew comes back as a new one.
+        int revived = jdbc.update("""
+                update message_request set first_text = ?, status = 'PENDING', created_at = ?, decided_at = null
+                 where sender_id = ? and recipient_id = ? and status = 'WITHDRAWN'
+                """, body, Timestamp.from(Instant.now()), me.getId(), other.getId());
+        if (revived == 0) jdbc.update("""
                 insert into message_request(sender_id, recipient_id, first_text, status, created_at)
                 values (?, ?, ?, 'PENDING', ?)
                 """, me.getId(), other.getId(), body, Timestamp.from(Instant.now()));
@@ -240,6 +247,29 @@ public class MessageRequestService {
             out.add(new AcceptedPeer(peer.getUsername(), peer.getFullName(), peer.getNickname(), peer.getProfilePicUrl(), friend));
         }
         return out;
+    }
+
+    /**
+     * The sender removes a request from their inbox. A pending one is withdrawn, so the other person no
+     * longer sees it and it may be sent again later; a declined one is only hidden, and stays declined.
+     */
+    @Transactional
+    public void withdraw(Long requestId, String username) {
+        Profile me = profile(username);
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                select r.status, p.username from message_request r join profile p on p.id = r.recipient_id
+                 where r.id = ? and r.sender_id = ? for update
+                """, requestId, me.getId());
+        if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido não encontrado.");
+        String status = (String) rows.get(0).get("status");
+        if ("PENDING".equals(status)) {
+            jdbc.update("update message_request set status = 'WITHDRAWN', decided_at = ? where id = ?", Timestamp.from(Instant.now()), requestId);
+            if (social != null) social.inboxChanged((String) rows.get(0).get("username"), me.getUsername());
+        } else if ("DECLINED".equals(status)) {
+            jdbc.update("update message_request set status = 'DECLINED_HIDDEN' where id = ?", requestId);
+        } else if (!"WITHDRAWN".equals(status) && !"DECLINED_HIDDEN".equals(status)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Este pedido já foi aceite.");
+        }
     }
 
     public int pendingCount(String username) {
