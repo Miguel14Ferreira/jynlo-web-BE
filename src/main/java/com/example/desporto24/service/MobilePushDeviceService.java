@@ -29,7 +29,8 @@ public class MobilePushDeviceService {
 
     /** Only the languages the app ships; anything else falls back to Portuguese. */
     static String language(String raw) {
-        return raw != null && raw.trim().toLowerCase(Locale.ROOT).startsWith("en") ? "en" : "pt";
+        String value = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+        return value.startsWith("en") ? "en" : value.startsWith("es") ? "es" : "pt";
     }
     public record RegistrationStatus(boolean registered) {}
 

@@ -192,10 +192,10 @@ public class MobilePushDeliveryService {
      */
     boolean ringFor(String token, String caller, String language) {
         if (caller == null || !caller.matches("[A-Za-z0-9._@-]{1,128}")) return false;
-        boolean en = "en".equals(language);
+        boolean en = "en".equals(language), es = "es".equals(language);
         return sendData(token, Map.of("kind", "call", "caller", caller,
-                "title", en ? "Incoming call" : "Chamada a entrar",
-                "body", en ? caller + " is calling you" : caller + " está a ligar-te"), 45);
+                "title", en ? "Incoming call" : es ? "Llamada entrante" : "Chamada a entrar",
+                "body", en ? caller + " is calling you" : es ? caller + " te está llamando" : caller + " está a ligar-te"), 45);
     }
 
     /** Nothing shown: Android delivers it to the app's background task; iOS wakes the app (content-available). */
@@ -384,7 +384,51 @@ public class MobilePushDeliveryService {
      * message bodies, places or times, which stay behind the authenticated inbox.
      */
     static String[] text(String category, String language) {
-        return "en".equals(language) ? textEn(category) : text(category);
+        if ("en".equals(language)) return textEn(category);
+        return "es".equals(language) ? textEs(category) : text(category);
+    }
+
+    /** Spanish (Spain) lock-screen text, same privacy rules as the Portuguese one. */
+    static String[] textEs(String category) {
+        if (category == null) return new String[]{"Jynlo", "Tienes una nueva notificación."};
+        return switch (category) {
+            case "PAYMENT_REMINDER" -> new String[]{"Pago pendiente", "El organizador te recuerda que tienes un partido sin pagar."};
+            case "PAYMENTS_COMPLETE" -> new String[]{"Todos han pagado 🎉", "Ya está todo pagado. Abre Jynlo para ver los detalles."};
+            case "TOURNAMENT_RESULT" -> new String[]{"Resultado del torneo", "Se ha registrado el resultado de uno de tus partidos."};
+            case "TOURNAMENT_LEADER" -> new String[]{"Cambio en la clasificación", "Hay un nuevo líder en un torneo en el que juegas."};
+            case "AVAILABILITY_REQUEST" -> new String[]{"¿Quién puede?", "Alguien quiere organizar un partido. Abre Jynlo y di cuándo puedes."};
+            case "AVAILABILITY_REMINDER" -> new String[]{"Todavía no has respondido", "Están esperando tu disponibilidad para un partido."};
+            case "COMMUNITY_SESSION_CREATED" -> new String[]{"Nuevo partido en la comunidad", "Hay un nuevo partido en una de tus comunidades. Abre Jynlo para inscribirte."};
+            case "NEARBY_SESSION" -> new String[]{"Nuevo partido cerca de ti", "Hay un nuevo partido cerca de ti. Abre Jynlo para ver si te interesa."};
+            case "SESSION_REMINDER" -> new String[]{"Recordatorio de partido", "Tienes un partido pronto. Abre Jynlo para ver los detalles."};
+            case "SESSION_CANCELLED" -> new String[]{"Partido cancelado", "Un partido en el que estabas inscrito ya no se va a jugar. Abre Jynlo para saber por qué."};
+            case "SESSION_REMOVED" -> new String[]{"Partido", "Ya no estás inscrito en un partido."};
+            case "WAITLIST_PROMOTED" -> new String[]{"¡Tienes plaza!", "Has salido de la lista de espera: ya estás inscrito en el partido."};
+            case "SESSION_MEETING_POINT_UPDATED" -> new String[]{"Punto de encuentro cambiado", "Ha cambiado el punto de encuentro de uno de tus partidos."};
+            case "SESSION_DETAILS_UPDATED" -> new String[]{"Partido actualizado", "Han cambiado los detalles de uno de tus partidos."};
+            case "SESSION_POST_GAME_REVIEW" -> new String[]{"¿Qué tal el partido?", "Confirma la asistencia de tu último partido."};
+            case "SESSION_INVITE" -> new String[]{"Invitación para jugar", "Te han invitado a un partido."};
+            case "ATTENDANCE_DISPUTE_ACCEPTED", "ATTENDANCE_DISPUTE_REJECTED" -> new String[]{"Asistencia", "Hay una decisión sobre tu impugnación de asistencia."};
+            case "COMMUNITY_INVITE" -> new String[]{"Invitación a una comunidad", "Te han invitado a una comunidad."};
+            case "COMMUNITY_JOIN_REQUEST" -> new String[]{"Solicitud para unirse", "Alguien quiere unirse a una de tus comunidades."};
+            case "COMMUNITY_JOIN_ACCEPTED" -> new String[]{"¡Bienvenido!", "Se ha aceptado tu solicitud para unirte a la comunidad."};
+            case "COMMUNITY_JOIN_REJECTED" -> new String[]{"Comunidad", "Hay una respuesta a tu solicitud para unirte."};
+            case "CHAT_MESSAGE" -> new String[]{"Nuevo mensaje", "Tienes un nuevo mensaje en Jynlo."};
+            case "CALL_INCOMING" -> new String[]{"Llamada entrante", "Alguien te está llamando en Jynlo. Abre la app para contestar."};
+            case "CALL_MISSED" -> new String[]{"Llamada perdida", "Has perdido una llamada en Jynlo."};
+            case "VENUE_BOOKING" -> new String[]{"Reserva de pista", "Hay novedades sobre una reserva de pista. Abre Jynlo para verlas."};
+            case "SOCIAL_NEW_FOLLOWER" -> new String[]{"Nuevo seguidor", "Alguien ha empezado a seguirte."};
+            case "SOCIAL_FRIEND_ACCEPTED" -> new String[]{"Nuevo amigo", "Han aceptado tu solicitud de amistad."};
+            case "SOCIAL_MESSAGE_REQUEST_ACCEPTED" -> new String[]{"Solicitud de mensaje aceptada", "Ya podéis hablar. Abre Jynlo para responder."};
+            case "SOCIAL_FOLLOW_REQUEST_ACCEPTED" -> new String[]{"Solicitud aceptada", "Ya sigues un perfil privado."};
+            case "SOCIAL_FOLLOW_REQUEST" -> new String[]{"Nueva solicitud para seguirte", "Alguien ha pedido seguirte. Abre Jynlo para aceptar o rechazar."};
+            case "SOCIAL_POST_LIKED", "SOCIAL_STORY_LIKED" -> new String[]{"Les ha gustado tu contenido", "A alguien le ha gustado una de tus publicaciones."};
+            case "SOCIAL_POST_COMMENTED" -> new String[]{"Nuevo comentario", "Han comentado una de tus publicaciones."};
+            case "SOCIAL_STORY_REPLIED" -> new String[]{"Nueva respuesta", "Han respondido a una de tus stories."};
+            case "TEAM_MEMBER_INVITE" -> new String[]{"Invitación a un equipo", "Te han invitado a un equipo."};
+            case "TEAM_ADMIN_TRANSFER", "TEAM_ADMIN_ASSIGNED" -> new String[]{"Equipo", "Ha cambiado tu rol en un equipo."};
+            default -> new String[]{"Jynlo", "Tienes una nueva notificación."};
+        };
     }
 
     /** English lock-screen text, same privacy rules as the Portuguese one. */

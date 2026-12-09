@@ -148,7 +148,16 @@ class MobilePushDeliveryServiceTest {
             org.junit.jupiter.api.Assertions.assertEquals(ptGeneric, "You have a new notification.".equals(en[1]),
                     () -> "English and Portuguese push texts differ in coverage for " + type);
         }
+        org.junit.jupiter.api.Assertions.assertEquals("Recordatorio de partido", MobilePushDeliveryService.text("SESSION_REMINDER", "es")[0]);
+        for (var type : com.example.desporto24.enumeration.NotificationType.values()) {
+            String[] es = MobilePushDeliveryService.text(type.name(), "es");
+            org.junit.jupiter.api.Assertions.assertFalse(es[0].isBlank() || es[1].isBlank());
+            boolean ptGeneric = "Tens uma nova notificação.".equals(MobilePushDeliveryService.text(type.name())[1]);
+            org.junit.jupiter.api.Assertions.assertEquals(ptGeneric, "Tienes una nueva notificación.".equals(es[1]),
+                    () -> "Spanish and Portuguese push texts differ in coverage for " + type);
+        }
         org.junit.jupiter.api.Assertions.assertEquals("en", MobilePushDeviceService.language("en-GB"));
+        org.junit.jupiter.api.Assertions.assertEquals("es", MobilePushDeviceService.language("es-ES"));
         org.junit.jupiter.api.Assertions.assertEquals("pt", MobilePushDeviceService.language("fr"));
         org.junit.jupiter.api.Assertions.assertEquals("pt", MobilePushDeviceService.language(null));
     }
