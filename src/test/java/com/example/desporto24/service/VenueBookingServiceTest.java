@@ -112,6 +112,51 @@ class VenueBookingServiceTest {
     }
 
     @Test
+    void aRequestForAVenueWithManagersGoesToTheTeamNotToJynlo() {
+        when(claims.save(any(VenueOwnershipClaim.class))).thenAnswer(i -> i.getArgument(0));
+        service.claim(5L, "rui", "Trabalho na receção do clube", null);
+        verify(notifications).save(argThat(n -> "ana".equals(n.getUsername())));
+        VenueOwnershipClaim pending = new VenueOwnershipClaim();
+        pending.setId(4L);
+        pending.setVenueId(5L);
+        pending.setUsername("rui");
+        pending.setStatus(VenueOwnershipClaim.Status.PENDING);
+        when(claims.findByStatusOrderByCreatedAtAsc(VenueOwnershipClaim.Status.PENDING)).thenReturn(List.of(pending));
+        assertTrue(service.pendingClaims().isEmpty(), "Jynlo's admin queue only has venues without managers");
+        assertEquals(1, service.team(5L, "ana").pendingClaims().size());
+    }
+
+    @Test
+    void aManagerApprovesTheTeamButOutsidersCannot() {
+        VenueOwnershipClaim pending = new VenueOwnershipClaim();
+        pending.setId(4L);
+        pending.setVenueId(5L);
+        pending.setUsername("rui");
+        pending.setRoleDescription("Trabalho na receção do clube");
+        pending.setStatus(VenueOwnershipClaim.Status.PENDING);
+        pending.setCreatedAt(Instant.now());
+        when(claims.findById(4L)).thenReturn(Optional.of(pending));
+        assertThrows(ResponseStatusException.class, () -> service.decideTeamClaim(5L, 4L, "intruso", true, null));
+        service.decideTeamClaim(5L, 4L, "ana", true, null);
+        verify(managers).save(argThat(m -> "rui".equals(m.getUsername()) && m.getVenueId() == 5L));
+        assertEquals("ana", pending.getDecidedBy());
+    }
+
+    @Test
+    void aManagerAddsAnExistingAccountAndCannotRemoveTheLastOne() {
+        Profile rui = new Profile();
+        rui.setUsername("Rui");
+        rui.setEnabled(true);
+        when(profiles.findUserByUsernameIgnoreCase("rui")).thenReturn(Optional.of(rui));
+        service.addTeamMember(5L, "ana", "@rui");
+        verify(managers).save(argThat(m -> "Rui".equals(m.getUsername())));
+        verify(notifications).save(argThat(n -> "Rui".equals(n.getUsername())));
+        assertThrows(ResponseStatusException.class, () -> service.addTeamMember(5L, "ana", "ninguem"));
+        assertThrows(ResponseStatusException.class, () -> service.removeTeamMember(5L, "ana", "ana"));
+        verify(managers, never()).delete(any());
+    }
+
+    @Test
     void slotsFollowTheOpeningHoursAndShowTakenOnes() {
         VenueBookingRequest held = new VenueBookingRequest();
         held.setId(1L);

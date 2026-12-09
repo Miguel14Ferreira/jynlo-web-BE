@@ -136,7 +136,92 @@ public class VenueBookingService {
         claim.setContactPhone(phone);
         claim.setStatus(VenueOwnershipClaim.Status.PENDING);
         claim.setCreatedAt(Instant.now());
-        return claimView(claims.save(claim), venue);
+        ClaimView saved = claimView(claims.save(claim), venue);
+        // A venue that already has managers decides its own team; Jynlo only approves a venue's first manager.
+        for (VenueManager m : managers.findByVenueId(venueId)) {
+            notify(m.getUsername(), venueId, "Novo pedido para gerir \"" + venue.getName() + "\"",
+                    "@" + username + " diz que faz parte da administração do recinto. Aprova ou recusa em Equipa, na gestão do recinto.");
+        }
+        return saved;
+    }
+
+    // ---- Venue team: its managers approve, add and remove each other -------------------
+
+    public record TeamMember(String username, Instant since) {}
+    public record Team(Long venueId, String venueName, List<TeamMember> members, List<ClaimView> pendingClaims) {}
+
+    private void requireManagerOrAdmin(Long venueId, String username) {
+        venue(venueId);
+        if (username != null && (managers.existsByVenueIdAndUsernameIgnoreCase(venueId, username) || admin(username))) return;
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Só quem gere o recinto pode fazer isto.");
+    }
+
+    @Transactional(readOnly = true)
+    public Team team(Long venueId, String username) {
+        requireManagerOrAdmin(venueId, username);
+        Venue venue = venue(venueId);
+        List<TeamMember> members = managers.findByVenueId(venueId).stream()
+                .sorted(java.util.Comparator.comparing(VenueManager::getCreatedAt, java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())))
+                .map(m -> new TeamMember(m.getUsername(), m.getCreatedAt())).toList();
+        List<ClaimView> pending = claims.findByStatusOrderByCreatedAtAsc(VenueOwnershipClaim.Status.PENDING).stream()
+                .filter(c -> venueId.equals(c.getVenueId())).map(c -> claimView(c, venue)).toList();
+        return new Team(venueId, venue.getName(), members, pending);
+    }
+
+    @Transactional
+    public Team decideTeamClaim(Long venueId, Long claimId, String username, boolean approve, String note) {
+        requireManagerOrAdmin(venueId, username);
+        VenueOwnershipClaim claim = claims.findById(claimId)
+                .filter(c -> venueId.equals(c.getVenueId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido não encontrado"));
+        if (claim.getStatus() != VenueOwnershipClaim.Status.PENDING) throw conflict("Este pedido já foi decidido.");
+        decideClaim(claimId, username, approve, note);
+        return team(venueId, username);
+    }
+
+    @Transactional
+    public Team addTeamMember(Long venueId, String username, String target) {
+        requireManagerOrAdmin(venueId, username);
+        Venue venue = venue(venueId);
+        String handle = target == null ? "" : target.strip().replaceFirst("^@", "");
+        if (handle.isEmpty()) throw bad("Indica o @utilizador da pessoa.");
+        com.example.desporto24.model.Profile person = profiles.findUserByUsernameIgnoreCase(handle)
+                .filter(p -> Boolean.TRUE.equals(p.getEnabled()))
+                .orElseThrow(() -> bad("Não encontrámos @" + handle + " na Jynlo. A pessoa tem de criar conta primeiro."));
+        String exact = person.getUsername();
+        if (managers.existsByVenueIdAndUsernameIgnoreCase(venueId, exact)) throw conflict("@" + exact + " já faz parte da equipa.");
+        VenueManager manager = new VenueManager();
+        manager.setVenueId(venueId);
+        manager.setUsername(exact);
+        manager.setCreatedAt(Instant.now());
+        managers.save(manager);
+        // Their own request, if any, is settled by being added.
+        claims.findFirstByVenueIdAndUsernameIgnoreCaseAndStatus(venueId, exact, VenueOwnershipClaim.Status.PENDING)
+                .ifPresent(c -> {
+                    c.setStatus(VenueOwnershipClaim.Status.APPROVED);
+                    c.setDecidedAt(Instant.now());
+                    c.setDecidedBy(username);
+                    claims.save(c);
+                });
+        notify(exact, venueId, "Agora fazes parte da equipa de \"" + venue.getName() + "\"",
+                "@" + username + " adicionou-te à gestão do recinto: reservas, campos e horários.");
+        return team(venueId, username);
+    }
+
+    @Transactional
+    public Team removeTeamMember(Long venueId, String username, String target) {
+        requireManagerOrAdmin(venueId, username);
+        Venue venue = venue(venueId);
+        List<VenueManager> all = managers.findByVenueId(venueId);
+        List<VenueManager> gone = all.stream().filter(m -> m.getUsername().equalsIgnoreCase(target == null ? "" : target.strip())).toList();
+        if (gone.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Essa pessoa não faz parte da equipa.");
+        if (gone.size() >= all.size()) throw conflict("O recinto tem de ficar com pelo menos uma pessoa na equipa.");
+        gone.forEach(managers::delete);
+        if (!gone.get(0).getUsername().equalsIgnoreCase(username)) {
+            notify(gone.get(0).getUsername(), venueId, "Deixaste a equipa de \"" + venue.getName() + "\"",
+                    "@" + username + " retirou-te da gestão do recinto.");
+        }
+        return team(venueId, username);
     }
 
     @Transactional(readOnly = true)
@@ -152,7 +237,9 @@ public class VenueBookingService {
 
     @Transactional(readOnly = true)
     public List<ClaimView> pendingClaims() {
+        // Requests for a venue that already has managers are theirs to decide (Equipa), not Jynlo's.
         return claims.findByStatusOrderByCreatedAtAsc(VenueOwnershipClaim.Status.PENDING).stream()
+                .filter(c -> managers.findByVenueId(c.getVenueId()).isEmpty())
                 .map(c -> claimView(c, venues.findById(c.getVenueId()).orElse(null))).toList();
     }
 

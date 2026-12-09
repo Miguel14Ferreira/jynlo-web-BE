@@ -67,6 +67,31 @@ public class VenueBookingController {
         service.leave(id, auth.getName());
     }
 
+    public record TeamDecision(Boolean approve, String note) {}
+    public record TeamAdd(String username) {}
+
+    @GetMapping("/venues/{id}/management/team")
+    public VenueBookingService.Team team(@PathVariable Long id, Authentication auth) {
+        return service.team(id, auth.getName());
+    }
+
+    @PostMapping("/venues/{id}/management/team/claims/{claimId}")
+    public VenueBookingService.Team decideTeamClaim(@PathVariable Long id, @PathVariable Long claimId,
+                                                    @RequestBody TeamDecision body, Authentication auth) {
+        return service.decideTeamClaim(id, claimId, auth.getName(), body != null && Boolean.TRUE.equals(body.approve()),
+                body == null ? null : body.note());
+    }
+
+    @PostMapping("/venues/{id}/management/team")
+    public VenueBookingService.Team addTeamMember(@PathVariable Long id, @RequestBody TeamAdd body, Authentication auth) {
+        return service.addTeamMember(id, auth.getName(), body == null ? null : body.username());
+    }
+
+    @DeleteMapping("/venues/{id}/management/team/{username}")
+    public VenueBookingService.Team removeTeamMember(@PathVariable Long id, @PathVariable String username, Authentication auth) {
+        return service.removeTeamMember(id, auth.getName(), username);
+    }
+
     @PostMapping("/venues/{id}/claims")
     public ClaimView claim(@PathVariable Long id, @RequestBody ClaimRequest body, Authentication auth) {
         return service.claim(id, auth.getName(), body == null ? null : body.roleDescription(),
