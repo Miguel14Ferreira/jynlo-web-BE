@@ -66,17 +66,48 @@ public class ProfileGamesService {
                 .limit(MAX_UPCOMING)
                 .map(s -> row(s, null))
                 .toList();
-        Set<Long> seen = new HashSet<>();
-        List<GameRow> played = participants.findByProfileIdAndAttendanceStatusOrderByAttendanceRecordedAtDesc(target.getId(), AttendanceStatus.ATTENDED).stream()
-                .map(SessionParticipant::getSession)
-                .filter(Objects::nonNull)
-                .filter(s -> seen.add(s.getId()))
+        List<GameRow> played = playedSessions(target.getId(), participants, now).stream()
                 .filter(s -> own || visibleTo(s, viewer))
                 .sorted(Comparator.comparing(Session::getGameDate, Comparator.nullsLast(Comparator.reverseOrder())))
                 .limit(MAX_PLAYED)
                 .map(s -> row(s, target))
                 .toList();
         return new ProfileGames(false, own, show, upcoming, played);
+    }
+
+    /**
+     * Games a player played: past, not cancelled, and they were in it. Attendance is optional for organisers,
+     * so an unmarked game counts as played; only «faltou» or a late cancellation leaves it out.
+     * Shared with the profile's «Jogos» count so the number and the list always agree.
+     */
+    public static List<Session> playedSessions(Long profileId, SessionParticipantRepository participants, Instant now) {
+        Map<Long, Session> byId = new LinkedHashMap<>();
+        java.util.function.Consumer<SessionParticipant> add = p -> {
+            Session s = p.getSession();
+            if (s == null || s.getGameDate() == null || !s.getGameDate().toInstant().isBefore(now)) return;
+            if (s.getStatus() == SessionStatus.CANCELLED || Boolean.FALSE.equals(s.getEnabled())) return;
+            AttendanceStatus a = p.getAttendanceStatus();
+            if (a == AttendanceStatus.NO_SHOW || a == AttendanceStatus.LATE_CANCELLED) return;
+            byId.putIfAbsent(s.getId(), s);
+        };
+        participants.findByProfileIdAndStateOrderByJoinedAtAsc(profileId, ParticipantState.ACTIVE).forEach(add);
+        participants.findByProfileIdAndAttendanceStatusOrderByAttendanceRecordedAtDesc(profileId, AttendanceStatus.ATTENDED).forEach(add);
+        // Only games that really happened.
+        return byId.values().stream().filter(s -> happened(s, participants)).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+    }
+
+    /**
+     * A game happened when the organiser said so, or nobody said otherwise and it had its players:
+     * at least its minimum (and never fewer than 2), counting friends confirmed outside the app.
+     */
+    static boolean happened(Session s, SessionParticipantRepository participants) {
+        if (s.getOutcome() == com.example.desporto24.enumeration.SessionOutcome.OCCURRED) return true;
+        if (s.getOutcome() == com.example.desporto24.enumeration.SessionOutcome.NOT_OCCURRED) return false;
+        long players = participants.findBySessionIdAndStateOrderByJoinedAtAsc(s.getId(), ParticipantState.ACTIVE).stream()
+                .filter(p -> p.getAttendanceStatus() != AttendanceStatus.NO_SHOW && p.getAttendanceStatus() != AttendanceStatus.LATE_CANCELLED)
+                .count() + Math.max(0, s.getExternalConfirmedParticipants() == null ? 0 : s.getExternalConfirmedParticipants());
+        int minimum = Math.max(2, s.getMinParticipants() == null ? 2 : s.getMinParticipants());
+        return players >= minimum;
     }
 
     @Transactional

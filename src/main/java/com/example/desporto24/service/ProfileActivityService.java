@@ -37,21 +37,14 @@ public class ProfileActivityService {
         Profile profile = profileRepository.findUserByUsernameIgnoreCase(username)
                 .orElseThrow(() -> new UserNotFoundException(NO_USER_FOUND_BY_USERNAME));
 
-        List<SessionParticipant> attended = participantRepository
-                .findByProfileIdAndAttendanceStatusOrderByAttendanceRecordedAtDesc(
-                        profile.getId(),
-                        AttendanceStatus.ATTENDED
-                );
+        // Same rule as the profile's games list: unmarked attendance counts as played (it is optional).
+        List<Session> attended = ProfileGamesService.playedSessions(profile.getId(), participantRepository, java.time.Instant.now());
 
         Set<String> sports = new HashSet<>();
         Set<Long> people = new HashSet<>();
         Set<String> activeWeeks = new HashSet<>();
 
-        for (SessionParticipant ownAttendance : attended) {
-            Session session = ownAttendance.getSession();
-            if (session == null) {
-                continue;
-            }
+        for (Session session : attended) {
 
             if (session.getSport() != null && !session.getSport().isBlank()) {
                 sports.add(session.getSport().trim().toLowerCase(Locale.ROOT));
@@ -70,11 +63,13 @@ public class ProfileActivityService {
             }
 
             participantRepository
-                    .findBySessionIdAndAttendanceStatusOrderByJoinedAtAsc(
+                    .findBySessionIdAndStateOrderByJoinedAtAsc(
                             session.getId(),
-                            AttendanceStatus.ATTENDED
+                            com.example.desporto24.enumeration.ParticipantState.ACTIVE
                     )
                     .stream()
+                    .filter(other -> other.getAttendanceStatus() != AttendanceStatus.NO_SHOW
+                            && other.getAttendanceStatus() != AttendanceStatus.LATE_CANCELLED)
                     .map(SessionParticipant::getProfile)
                     .filter(other -> other != null && !other.getId().equals(profile.getId()))
                     .map(Profile::getId)

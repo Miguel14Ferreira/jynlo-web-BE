@@ -45,6 +45,7 @@ class ProfileGamesServiceTest {
     private Session session(long id, boolean privateGame, Instant when) {
         Session s = new Session();
         s.setId(id);
+        s.setOutcome(com.example.desporto24.enumeration.SessionOutcome.OCCURRED);
         s.setSport("Futebol");
         s.setCity("Lisboa");
         s.setPrivateGame(privateGame);
@@ -90,6 +91,29 @@ class ProfileGamesServiceTest {
         assertEquals("WIN", game.result());
 
         assertEquals(2, service.games("miguel", "miguel").played().size(), "your own list has everything");
+    }
+
+    @Test
+    void unmarkedAttendanceCountsButGamesThatDidNotHappenDoNot() {
+        Session real = session(30L, false, Instant.now().minusSeconds(86400));
+        real.setOutcome(null);
+        real.setMinParticipants(2);
+        Session lonely = session(31L, false, Instant.now().minusSeconds(86400));
+        lonely.setOutcome(null);
+        Session called = session(32L, false, Instant.now().minusSeconds(86400));
+        called.setOutcome(com.example.desporto24.enumeration.SessionOutcome.NOT_OCCURRED);
+        SessionParticipant me = part(real, miguel);
+        me.setState(ParticipantState.ACTIVE);
+        me.setAttendanceStatus(AttendanceStatus.PENDING);
+        SessionParticipant friend = part(real, rui);
+        friend.setState(ParticipantState.ACTIVE);
+        friend.setAttendanceStatus(AttendanceStatus.PENDING);
+        when(participants.findByProfileIdAndStateOrderByJoinedAtAsc(1L, ParticipantState.ACTIVE))
+                .thenReturn(List.of(me, part(lonely, miguel), part(called, miguel)));
+        when(participants.findBySessionIdAndStateOrderByJoinedAtAsc(30L, ParticipantState.ACTIVE)).thenReturn(List.of(me, friend));
+        when(participants.findBySessionIdAndStateOrderByJoinedAtAsc(31L, ParticipantState.ACTIVE)).thenReturn(List.of(part(lonely, miguel)));
+        var played = service.games("miguel", "miguel").played();
+        assertEquals(List.of(30L), played.stream().map(ProfileGamesService.GameRow::sessionId).toList());
     }
 
     @Test
