@@ -111,10 +111,12 @@ public class FriendServiceImpl implements FriendService {
             // friendship request or accidentally opt a recipient into optional mail.
             if (preferenceService == null || preferenceService.allowsOptionalEmailCategory(
                     profile2.getUsername(), com.example.desporto24.service.NotificationPreferencesService.FRIEND_REQUEST)) {
+                String language = profileRepository.findUserByUsernameIgnoreCase(profile2.getUsername())
+                        .map(Profile::getAppLanguage).orElse(null);
                 emailService.send(profile2.getEmail(), com.example.desporto24.email.TransactionalEmailTemplate.subject(
-                                profile2.getAppLanguage(), new com.example.desporto24.email.TransactionalEmailTemplate.Text(
+                                language, new com.example.desporto24.email.TransactionalEmailTemplate.Text(
                                         "Pedido de amizade", "Friend request", "Solicitud de amistad")),
-                        buildNewFriendRequestEmail(profile1.getUsername(), profile2.getAppLanguage()));
+                        buildNewFriendRequestEmail(profile1.getUsername(), language));
             }
         } catch (RuntimeException optionalEmailFailure) {
             // The request and in-app action remain available after either a preferences
