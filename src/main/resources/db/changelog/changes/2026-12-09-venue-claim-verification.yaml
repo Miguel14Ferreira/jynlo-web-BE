@@ -1,0 +1,22 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-09-venue-claim-verification
+      author: jynlo
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: venue_ownership_claim
+                columnName: verify_email
+      changes:
+        - addColumn:
+            tableName: venue_ownership_claim
+            columns:
+              - column: {name: full_name, type: varchar(120)}
+              - column: {name: role_type, type: varchar(20)}
+              - column: {name: certidao_code, type: varchar(40)}
+              - column: {name: verify_email, type: varchar(200)}
+              - column: {name: verify_code_hash, type: varchar(100)}
+              - column: {name: verify_sent_at, type: timestamp with time zone}
+              - column: {name: verify_attempts, type: int}
+              - column: {name: verified_at, type: timestamp with time zone}

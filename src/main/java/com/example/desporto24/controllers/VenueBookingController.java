@@ -15,8 +15,10 @@ import java.util.List;
 public class VenueBookingController {
     private final VenueBookingService service;
     private final com.example.desporto24.service.payment.VenueOnlinePaymentService onlinePayments;
+    private final com.example.desporto24.service.VenueClaimVerificationService verification;
 
-    public record ClaimRequest(String roleDescription, String contactPhone) {}
+    public record ClaimRequest(String roleDescription, String contactPhone, String fullName, String roleType, String certidaoCode) {}
+    public record CodeBody(String code) {}
     public record BookingRequestBody(Long courtId, String startAt, Long sessionId, String note) {}
     public record DecisionBody(String note) {}
     public record PaymentSetupBody(String method, String phone) {}
@@ -95,7 +97,23 @@ public class VenueBookingController {
     @PostMapping("/venues/{id}/claims")
     public ClaimView claim(@PathVariable Long id, @RequestBody ClaimRequest body, Authentication auth) {
         return service.claim(id, auth.getName(), body == null ? null : body.roleDescription(),
-                body == null ? null : body.contactPhone());
+                body == null ? null : body.contactPhone(), body == null ? null : body.fullName(),
+                body == null ? null : body.roleType(), body == null ? null : body.certidaoCode());
+    }
+
+    @GetMapping("/venues/{id}/claims/verification")
+    public com.example.desporto24.service.VenueClaimVerificationService.MyVerification claimVerification(@PathVariable Long id, Authentication auth) {
+        return verification.status(id, auth.getName());
+    }
+
+    @PostMapping("/venues/{id}/claims/verification")
+    public com.example.desporto24.service.VenueClaimVerificationService.MyVerification verifyClaim(@PathVariable Long id, @RequestBody CodeBody body, Authentication auth) {
+        return verification.verify(id, auth.getName(), body == null ? null : body.code());
+    }
+
+    @PostMapping("/venues/{id}/claims/verification/resend")
+    public com.example.desporto24.service.VenueClaimVerificationService.MyVerification resendClaimCode(@PathVariable Long id, Authentication auth) {
+        return verification.resend(id, auth.getName());
     }
 
     @GetMapping("/venues/{id}/management/offer")

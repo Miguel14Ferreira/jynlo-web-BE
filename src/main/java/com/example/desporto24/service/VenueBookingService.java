@@ -65,6 +65,10 @@ public class VenueBookingService {
     private com.example.desporto24.repository.venue.VenueBookingPauseRepository pauses;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.desporto24.repository.venue.VenueCancellationPolicyRepository policies;
+    /** Optional for the same reason: proof that a venue's first manager really belongs to it. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private VenueClaimVerificationService verification;
+    static final Set<String> ROLE_TYPES = Set.of("OWNER", "MANAGER", "STAFF");
 
     // ---- Views -------------------------------------------------------------------------
 
@@ -113,6 +117,13 @@ public class VenueBookingService {
 
     @Transactional
     public ClaimView claim(Long venueId, String username, String roleDescription, String contactPhone) {
+        return claim(venueId, username, roleDescription, contactPhone, null, null, null);
+    }
+
+    /** fullName, roleType and certidaoCode come from newer apps; older ones send only the first two fields. */
+    @Transactional
+    public ClaimView claim(Long venueId, String username, String roleDescription, String contactPhone,
+                           String fullName, String roleType, String certidaoCode) {
         Venue venue = venue(venueId);
         if (managers.existsByVenueIdAndUsernameIgnoreCase(venueId, username)) {
             throw conflict("Já geres este recinto.");
@@ -136,7 +147,25 @@ public class VenueBookingService {
         claim.setContactPhone(phone);
         claim.setStatus(VenueOwnershipClaim.Status.PENDING);
         claim.setCreatedAt(Instant.now());
-        ClaimView saved = claimView(claims.save(claim), venue);
+        String name = fullName == null ? null : fullName.strip();
+        if (name != null && !name.isEmpty()) {
+            if (name.length() < 3 || name.length() > 120) throw bad("Indica o teu nome completo.");
+            claim.setFullName(name);
+        }
+        String type = roleType == null ? null : roleType.strip().toUpperCase(java.util.Locale.ROOT);
+        if (type != null && !type.isEmpty()) {
+            if (!ROLE_TYPES.contains(type)) throw bad("Escolhe se és dono, gerente ou funcionário.");
+            claim.setRoleType(type);
+        }
+        String certidao = certidaoCode == null ? null : certidaoCode.strip();
+        if (certidao != null && !certidao.isEmpty()) {
+            if (!certidao.matches("[0-9A-Za-z-]{8,40}")) throw bad("O código da certidão permanente não parece válido.");
+            claim.setCertidaoCode(certidao);
+        }
+        VenueOwnershipClaim stored = claims.save(claim);
+        ClaimView saved = claimView(stored, venue);
+        // Only a venue's first manager is checked by Jynlo: the code goes to the venue's public contact.
+        if (verification != null && managers.findByVenueId(venueId).isEmpty()) verification.afterClaim(stored, venue);
         // A venue that already has managers decides its own team; Jynlo only approves a venue's first manager.
         for (VenueManager m : managers.findByVenueId(venueId)) {
             notify(m.getUsername(), venueId, "Novo pedido para gerir \"" + venue.getName() + "\"",
@@ -268,6 +297,7 @@ public class VenueBookingService {
             manager.setUsername(claim.getUsername());
             manager.setCreatedAt(Instant.now());
             managers.save(manager);
+            if (verification != null) verification.afterApproval(claim, venue);
         }
         notify(claim.getUsername(), venue.getId(),
                 approve ? "Pedido de gestão aprovado" : "Pedido de gestão recusado",
