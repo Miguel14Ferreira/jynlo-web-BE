@@ -664,3 +664,5 @@ databaseChangeLog:
       file: db/changelog/changes/2026-12-08-venue-booking-pay-by.yaml
   - include:
       file: db/changelog/changes/2026-12-08-conversation-preferences.yaml
+  - include:
+      file: db/changelog/changes/2026-12-09-profile-show-games.yaml

@@ -1,0 +1,17 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-09-profile-show-games
+      author: jynlo
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: profile
+                columnName: show_games_on_profile
+      changes:
+        - addColumn:
+            tableName: profile
+            columns:
+              - column:
+                  name: show_games_on_profile
+                  type: boolean

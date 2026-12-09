@@ -64,6 +64,10 @@ public class Profile implements Serializable {
     @Column(name = "review_account", nullable = false)
     private boolean reviewAccount;
 
+    /** «Mostrar os meus jogos no perfil»: off hides the games list from everyone else. Null (older rows) = shown. */
+    @Column(name = "show_games_on_profile")
+    private Boolean showGamesOnProfile;
+
     /** Stable "Sign in with Apple" user id (the token's sub claim). */
     @Column(name = "apple_subject", unique = true)
     private String appleSubject;
