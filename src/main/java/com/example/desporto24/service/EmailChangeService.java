@@ -80,29 +80,40 @@ public class EmailChangeService {
         requests.save(pending);
 
         String base = uiAppUrl.replaceAll("/+$", "");
-        email.send(newEmail, "Confirma o teu novo email | Confirm your new email — Jynlo",
-                TransactionalEmailTemplate.render(
-                        "Confirma o teu novo email",
-                        "Olá " + profile.getUsername() + ", pediste para usar este endereço na tua conta Jynlo. Confirma para concluir a alteração.",
-                        "Confirm your new email",
-                        "Hi " + profile.getUsername() + ", you asked to use this address on your Jynlo account. Confirm to finish the change.",
-                        "Confirmar email / Confirm email",
+        String language = profile.getAppLanguage();
+        String name = profile.getUsername();
+        email.send(newEmail, TransactionalEmailTemplate.subject(language,
+                        new TransactionalEmailTemplate.Text("Confirma o teu novo email", "Confirm your new email", "Confirma tu nuevo email")),
+                TransactionalEmailTemplate.render(language,
+                        new TransactionalEmailTemplate.Text("Confirma o teu novo email", "Confirm your new email", "Confirma tu nuevo email"),
+                        new TransactionalEmailTemplate.Text(
+                                "Olá " + name + ", pediste para usar este endereço na tua conta Jynlo. Confirma para concluir a alteração.",
+                                "Hi " + name + ", you asked to use this address on your Jynlo account. Confirm to finish the change.",
+                                "Hola, " + name + ". Has pedido usar esta dirección en tu cuenta de Jynlo. Confírmala para completar el cambio."),
+                        new TransactionalEmailTemplate.Text("Confirmar email", "Confirm email", "Confirmar email"),
                         base + "/login/confirm-email/" + token,
-                        "O link é válido durante 24 horas. Se não foste tu, ignora este email.",
-                        "The link is valid for 24 hours. If this wasn't you, ignore this email."));
+                        new TransactionalEmailTemplate.Text(
+                                "O link é válido durante 24 horas. Se não foste tu, ignora este email.",
+                                "The link is valid for 24 hours. If this wasn't you, ignore this email.",
+                                "El enlace es válido durante 24 horas. Si no has sido tú, ignora este email.")));
         if (profile.getEmail() != null && !profile.getEmail().isBlank()) {
-            email.send(profile.getEmail(), "Pedido de alteração de email | Email change requested — Jynlo",
-                    TransactionalEmailTemplate.render(
-                            "Pedido de alteração de email",
-                            "Olá " + profile.getUsername() + ", foi pedido para mudar o email da tua conta Jynlo para " + mask(newEmail)
-                                    + ". O email só muda quando o novo endereço for confirmado.",
-                            "Email change requested",
-                            "Hi " + profile.getUsername() + ", someone asked to change your Jynlo account email to " + mask(newEmail)
-                                    + ". It only changes once the new address is confirmed.",
-                            "Redefinir palavra-passe / Reset password",
+            email.send(profile.getEmail(), TransactionalEmailTemplate.subject(language,
+                            new TransactionalEmailTemplate.Text("Pedido de alteração de email", "Email change requested", "Solicitud de cambio de email")),
+                    TransactionalEmailTemplate.render(language,
+                            new TransactionalEmailTemplate.Text("Pedido de alteração de email", "Email change requested", "Solicitud de cambio de email"),
+                            new TransactionalEmailTemplate.Text(
+                                    "Olá " + name + ", foi pedido para mudar o email da tua conta Jynlo para " + mask(newEmail)
+                                            + ". O email só muda quando o novo endereço for confirmado.",
+                                    "Hi " + name + ", someone asked to change your Jynlo account email to " + mask(newEmail)
+                                            + ". It only changes once the new address is confirmed.",
+                                    "Hola, " + name + ". Se ha pedido cambiar el email de tu cuenta de Jynlo a " + mask(newEmail)
+                                            + ". El email solo cambia cuando se confirme la nueva dirección."),
+                            new TransactionalEmailTemplate.Text("Redefinir palavra-passe", "Reset password", "Restablecer contraseña"),
                             base + "/login/resetPassword",
-                            "Se não foste tu, redefine já a palavra-passe e termina as sessões noutros dispositivos.",
-                            "If this wasn't you, reset your password now and sign out of other devices."));
+                            new TransactionalEmailTemplate.Text(
+                                    "Se não foste tu, redefine já a palavra-passe e termina as sessões noutros dispositivos.",
+                                    "If this wasn't you, reset your password now and sign out of other devices.",
+                                    "Si no has sido tú, restablece ya la contraseña y cierra las sesiones en otros dispositivos.")));
         }
     }
 
@@ -125,16 +136,22 @@ public class EmailChangeService {
         pending.setUsedAt(Instant.now());
         requests.save(pending);
         if (previous != null && !previous.isBlank()) {
-            email.send(previous, "Email alterado | Email address changed — Jynlo",
-                    TransactionalEmailTemplate.render(
-                            "Email alterado",
-                            "Olá " + profile.getUsername() + ", o email da tua conta Jynlo passou a ser " + mask(pending.getNewEmail()) + ".",
-                            "Email address changed",
-                            "Hi " + profile.getUsername() + ", your Jynlo account email is now " + mask(pending.getNewEmail()) + ".",
-                            "Redefinir palavra-passe / Reset password",
+            String language = profile.getAppLanguage();
+            String name = profile.getUsername();
+            email.send(previous, TransactionalEmailTemplate.subject(language,
+                            new TransactionalEmailTemplate.Text("Email alterado", "Email address changed", "Email cambiado")),
+                    TransactionalEmailTemplate.render(language,
+                            new TransactionalEmailTemplate.Text("Email alterado", "Email address changed", "Email cambiado"),
+                            new TransactionalEmailTemplate.Text(
+                                    "Olá " + name + ", o email da tua conta Jynlo passou a ser " + mask(pending.getNewEmail()) + ".",
+                                    "Hi " + name + ", your Jynlo account email is now " + mask(pending.getNewEmail()) + ".",
+                                    "Hola, " + name + ". El email de tu cuenta de Jynlo ahora es " + mask(pending.getNewEmail()) + "."),
+                            new TransactionalEmailTemplate.Text("Redefinir palavra-passe", "Reset password", "Restablecer contraseña"),
                             uiAppUrl.replaceAll("/+$", "") + "/login/resetPassword",
-                            "Se não foste tu, contacta o suporte de imediato.",
-                            "If this wasn't you, contact support immediately."));
+                            new TransactionalEmailTemplate.Text(
+                                    "Se não foste tu, contacta o suporte de imediato.",
+                                    "If this wasn't you, contact support immediately.",
+                                    "Si no has sido tú, contacta con soporte de inmediato.")));
         }
         return pending.getNewEmail();
     }

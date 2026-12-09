@@ -500,6 +500,7 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         profile.setTermsAcceptedAt(Instant.now());
         profile.setTermsVersion(TERMS_VERSION);
         profile.setPrivacyVersion(PRIVACY_VERSION);
+        profile.setAppLanguage(com.example.desporto24.controllers.ProfileLanguageController.normalise(request.language()));
 
         Profile savedProfile = profileRepository.saveAndFlush(profile);
         saveRegistrationProfileImage(savedProfile, profileDTO, photo);
@@ -507,7 +508,7 @@ public class AuthenticationServiceImpl implements AuthenticationService {
             createWelcomeNotification(profileDTO, null);
             pilotEventService.recordRegistrationCompleted(savedProfile, cohort);
         } else {
-            sendSignUpEmail(profileDTO, request.returnSessionId(), request.returnCommunityId());
+            sendSignUpEmail(profileDTO, request.returnSessionId(), request.returnCommunityId(), savedProfile.getAppLanguage());
         }
     }
 
@@ -549,10 +550,10 @@ public class AuthenticationServiceImpl implements AuthenticationService {
     }
 
     private void sendSignUpEmail(ProfileDTO profileDTO) {
-        sendSignUpEmail(profileDTO, null, null);
+        sendSignUpEmail(profileDTO, null, null, null);
     }
 
-    private void sendSignUpEmail(ProfileDTO profileDTO, Long returnSessionId, Long returnCommunityId) {
+    private void sendSignUpEmail(ProfileDTO profileDTO, Long returnSessionId, Long returnCommunityId, String language) {
         String token = UUID.randomUUID().toString();
         ConfirmationToken confirmationToken = new ConfirmationToken(
                 token, LocalDateTime.now(), LocalDateTime.now().plusMinutes(15), profileDTO.getUsername()
@@ -571,8 +572,10 @@ public class AuthenticationServiceImpl implements AuthenticationService {
                             : "&returnCommunityId=" + returnCommunityId)
                     : "/login/registerNewUser/confirmTokenRegistration/" + token);
         log.info("Registration confirmation link created for {}", profileDTO.getUsername());
-        emailService.send(profileDTO.getEmail(), "Confirma o teu email | Confirm your email — Jynlo",
-                buildRegistrationEmail(profileDTO.getUsername(), link));
+        emailService.send(profileDTO.getEmail(),
+                TransactionalEmailTemplate.subject(language, new TransactionalEmailTemplate.Text(
+                        "Confirma o teu email", "Confirm your email", "Confirma tu email")),
+                buildRegistrationEmail(profileDTO.getUsername(), link, language));
 
         createWelcomeNotification(profileDTO, token);
     }
@@ -601,7 +604,7 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         confirmationTokenService.deleteByProfile(profile.getUsername());
 
         ProfileDTO profileDTO = profileMapper.toDto(profile);
-        sendSignUpEmail(profileDTO, returnSessionId, returnCommunityId);
+        sendSignUpEmail(profileDTO, returnSessionId, returnCommunityId, profile.getAppLanguage());
     }
 
     private void createWelcomeNotification(ProfileDTO profileDTO, String token) {
@@ -645,13 +648,17 @@ public class AuthenticationServiceImpl implements AuthenticationService {
     @Override
     public void resetPasswordStepOne(String email) {
         ProfileDTO profileDTO = profileService.findUserByEmail(email);
+        String language = profileRepository.findUserByUsernameIgnoreCase(profileDTO.getUsername())
+                .map(Profile::getAppLanguage).orElse(null);
         String token = createAndSaveConfirmationToken(profileDTO.getUsername());
 
         String link = uiAppUrl.replaceAll("/+$", "")
                 + "/login/resetPassword/" + token;
         log.info("Password reset link created for {}", profileDTO.getUsername());
-        emailService.send(profileDTO.getEmail(), "Recupera a tua palavra-passe | Reset your password — Jynlo",
-                buildResetPasswordEmail(profileDTO.getUsername(), link));
+        emailService.send(profileDTO.getEmail(),
+                TransactionalEmailTemplate.subject(language, new TransactionalEmailTemplate.Text(
+                        "Recupera a tua palavra-passe", "Reset your password", "Recupera tu contraseña")),
+                buildResetPasswordEmail(profileDTO.getUsername(), link, language));
     }
 
     private String createAndSaveConfirmationToken(String username) {
@@ -736,29 +743,33 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         }
         return userId.toString();
     }
-    private String buildResetPasswordEmail(String name, String link) {
-        return TransactionalEmailTemplate.render(
-                "Recupera a tua palavra-passe",
-                "Olá " + name + ", recebemos um pedido para definir uma nova palavra-passe para a tua conta Jynlo.",
-                "Reset your password",
-                "Hi " + name + ", we received a request to set a new password for your Jynlo account.",
-                "Definir palavra-passe / Reset password",
+    private String buildResetPasswordEmail(String name, String link, String language) {
+        return TransactionalEmailTemplate.render(language,
+                new TransactionalEmailTemplate.Text("Recupera a tua palavra-passe", "Reset your password", "Recupera tu contraseña"),
+                new TransactionalEmailTemplate.Text(
+                        "Olá " + name + ", recebemos um pedido para definir uma nova palavra-passe para a tua conta Jynlo.",
+                        "Hi " + name + ", we received a request to set a new password for your Jynlo account.",
+                        "Hola, " + name + ". Hemos recibido una solicitud para definir una nueva contraseña para tu cuenta de Jynlo."),
+                new TransactionalEmailTemplate.Text("Definir palavra-passe", "Reset password", "Definir contraseña"),
                 link,
-                "O link expira em 15 minutos. Se não fizeste este pedido, podes ignorar este email. A tua palavra-passe só será alterada quando definires uma nova.",
-                "This link expires in 15 minutes. If you did not make this request, you can ignore this email. Your password will only change when you set a new one."
-        );
+                new TransactionalEmailTemplate.Text(
+                        "O link expira em 15 minutos. Se não fizeste este pedido, podes ignorar este email. A tua palavra-passe só será alterada quando definires uma nova.",
+                        "This link expires in 15 minutes. If you did not make this request, you can ignore this email. Your password will only change when you set a new one.",
+                        "El enlace caduca en 15 minutos. Si no has hecho esta solicitud, puedes ignorar este email. Tu contraseña solo cambiará cuando definas una nueva."));
     }
 
-    private String buildRegistrationEmail(String name, String link) {
-        return TransactionalEmailTemplate.render(
-                "Confirma o teu email",
-                "Olá " + name + ", obrigado por te registares no Jynlo. Confirma o teu email para ativar a conta.",
-                "Confirm your email",
-                "Hi " + name + ", thank you for registering with Jynlo. Confirm your email to activate your account.",
-                "Confirmar email / Confirm email",
+    private String buildRegistrationEmail(String name, String link, String language) {
+        return TransactionalEmailTemplate.render(language,
+                new TransactionalEmailTemplate.Text("Confirma o teu email", "Confirm your email", "Confirma tu email"),
+                new TransactionalEmailTemplate.Text(
+                        "Olá " + name + ", obrigado por te registares no Jynlo. Confirma o teu email para ativar a conta.",
+                        "Hi " + name + ", thank you for registering with Jynlo. Confirm your email to activate your account.",
+                        "Hola, " + name + ". Gracias por registrarte en Jynlo. Confirma tu email para activar la cuenta."),
+                new TransactionalEmailTemplate.Text("Confirmar email", "Confirm email", "Confirmar email"),
                 link,
-                "O link expira em 15 minutos. Se não criaste esta conta, podes ignorar este email.",
-                "This link expires in 15 minutes. If you did not create this account, you can ignore this email."
-        );
+                new TransactionalEmailTemplate.Text(
+                        "O link expira em 15 minutos. Se não criaste esta conta, podes ignorar este email.",
+                        "This link expires in 15 minutes. If you did not create this account, you can ignore this email.",
+                        "El enlace caduca en 15 minutos. Si no has creado esta cuenta, puedes ignorar este email."));
     }
 }

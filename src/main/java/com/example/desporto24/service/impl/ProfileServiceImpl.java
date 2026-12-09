@@ -336,8 +336,10 @@ public class ProfileServiceImpl implements ProfileService {
 
     private void sendEmailChangedEmail(String oldEmail, String currentEmail, String username) {
         String resetLink = uiAppUrl.replaceAll("/+$", "") + "/login/resetPassword";
-        String emailBody = buildEmailChangedEmail(username, resetLink);
-        String subject = "Alteração de email | Email address changed — Jynlo";
+        String language = profileRepository.findUserByUsernameIgnoreCase(username).map(Profile::getAppLanguage).orElse(null);
+        String emailBody = buildEmailChangedEmail(username, resetLink, language);
+        String subject = TransactionalEmailTemplate.subject(language,
+                new TransactionalEmailTemplate.Text("Alteração de email", "Email address changed", "Cambio de email"));
 
         if (oldEmail != null && !oldEmail.isBlank()) {
             emailService.send(oldEmail, subject, emailBody);
@@ -587,34 +589,40 @@ public class ProfileServiceImpl implements ProfileService {
             return;
         }
         String link = uiAppUrl.replaceAll("/+$", "") + "/login/resetPassword";
-        emailService.send(profile.getEmail(), "Palavra-passe alterada | Password changed — Jynlo",
-                buildPasswordChangedEmail(profile.getUsername(), link));
+        emailService.send(profile.getEmail(),
+                TransactionalEmailTemplate.subject(profile.getAppLanguage(),
+                        new TransactionalEmailTemplate.Text("Palavra-passe alterada", "Password changed", "Contraseña cambiada")),
+                buildPasswordChangedEmail(profile.getUsername(), link, profile.getAppLanguage()));
     }
 
-    private String buildPasswordChangedEmail(String name, String link) {
-        return TransactionalEmailTemplate.render(
-                "Palavra-passe alterada",
-                "Olá " + name + ", a palavra-passe da tua conta Jynlo foi alterada.",
-                "Password changed",
-                "Hi " + name + ", the password for your Jynlo account has been changed.",
-                "Redefinir palavra-passe / Reset password",
+    private String buildPasswordChangedEmail(String name, String link, String language) {
+        return TransactionalEmailTemplate.render(language,
+                new TransactionalEmailTemplate.Text("Palavra-passe alterada", "Password changed", "Contraseña cambiada"),
+                new TransactionalEmailTemplate.Text(
+                        "Olá " + name + ", a palavra-passe da tua conta Jynlo foi alterada.",
+                        "Hi " + name + ", the password for your Jynlo account has been changed.",
+                        "Hola, " + name + ". Se ha cambiado la contraseña de tu cuenta de Jynlo."),
+                new TransactionalEmailTemplate.Text("Redefinir palavra-passe", "Reset password", "Restablecer contraseña"),
                 link,
-                "Se foste tu, não precisas de fazer nada. Se não reconheces esta alteração, redefine imediatamente a tua palavra-passe.",
-                "If you made this change, no action is needed. If you do not recognise this change, reset your password immediately."
-        );
+                new TransactionalEmailTemplate.Text(
+                        "Se foste tu, não precisas de fazer nada. Se não reconheces esta alteração, redefine imediatamente a tua palavra-passe.",
+                        "If you made this change, no action is needed. If you do not recognise this change, reset your password immediately.",
+                        "Si has sido tú, no tienes que hacer nada. Si no reconoces este cambio, restablece tu contraseña de inmediato."));
     }
 
-    private String buildEmailChangedEmail(String name, String link) {
-        return TransactionalEmailTemplate.render(
-                "Alteração de email",
-                "Olá " + name + ", o endereço de email associado à tua conta Jynlo foi alterado.",
-                "Email address changed",
-                "Hi " + name + ", the email address associated with your Jynlo account has been changed.",
-                "Redefinir palavra-passe / Reset password",
+    private String buildEmailChangedEmail(String name, String link, String language) {
+        return TransactionalEmailTemplate.render(language,
+                new TransactionalEmailTemplate.Text("Alteração de email", "Email address changed", "Cambio de email"),
+                new TransactionalEmailTemplate.Text(
+                        "Olá " + name + ", o endereço de email associado à tua conta Jynlo foi alterado.",
+                        "Hi " + name + ", the email address associated with your Jynlo account has been changed.",
+                        "Hola, " + name + ". Se ha cambiado la dirección de email asociada a tu cuenta de Jynlo."),
+                new TransactionalEmailTemplate.Text("Redefinir palavra-passe", "Reset password", "Restablecer contraseña"),
                 link,
-                "Se foste tu, não precisas de fazer nada. Se não reconheces esta alteração, redefine imediatamente a tua palavra-passe.",
-                "If you made this change, no action is needed. If you do not recognise this change, reset your password immediately."
-        );
+                new TransactionalEmailTemplate.Text(
+                        "Se foste tu, não precisas de fazer nada. Se não reconheces esta alteração, redefine imediatamente a tua palavra-passe.",
+                        "If you made this change, no action is needed. If you do not recognise this change, reset your password immediately.",
+                        "Si has sido tú, no tienes que hacer nada. Si no reconoces este cambio, restablece tu contraseña de inmediato."));
     }
 
     @Override

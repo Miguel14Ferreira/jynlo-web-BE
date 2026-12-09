@@ -1,0 +1,17 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-09-profile-app-language
+      author: jynlo
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: profile
+                columnName: app_language
+      changes:
+        - addColumn:
+            tableName: profile
+            columns:
+              - column:
+                  name: app_language
+                  type: varchar(5)

@@ -54,8 +54,20 @@ public record RegistrationRequest(
         Long returnSessionId,
 
         @Positive
-        Long returnCommunityId
+        Long returnCommunityId,
+
+        /** Language of the web or app at sign-up ("pt", "en" or "es"), for the confirmation email. */
+        @Size(max = 10)
+        String language
 ) {
+
+    public RegistrationRequest(
+            String username, String password, String nickname, String dateOfBirth,
+            String country, String indicativePhone, String phone, String gender,
+            String email, boolean acceptedLegalTerms, Long returnSessionId, Long returnCommunityId) {
+        this(username, password, nickname, dateOfBirth, country, indicativePhone,
+                phone, gender, email, acceptedLegalTerms, returnSessionId, returnCommunityId, null);
+    }
 
     // Keep existing registrations and integrations compatible.
     public RegistrationRequest(
@@ -63,7 +75,7 @@ public record RegistrationRequest(
             String country, String indicativePhone, String phone, String gender,
             String email, boolean acceptedLegalTerms) {
         this(username, password, nickname, dateOfBirth, country, indicativePhone,
-                phone, gender, email, acceptedLegalTerms, null, null);
+                phone, gender, email, acceptedLegalTerms, null, null, null);
     }
 
     // Preserve the existing public constructor used by session invitation callers.
@@ -72,7 +84,7 @@ public record RegistrationRequest(
             String country, String indicativePhone, String phone, String gender,
             String email, boolean acceptedLegalTerms, Long returnSessionId) {
         this(username, password, nickname, dateOfBirth, country, indicativePhone,
-                phone, gender, email, acceptedLegalTerms, returnSessionId, null);
+                phone, gender, email, acceptedLegalTerms, returnSessionId, null, null);
     }
 
     @AssertTrue(message = "Tens de ter pelo menos 18 anos e uma data de nascimento válida")

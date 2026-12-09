@@ -68,6 +68,11 @@ public class Profile implements Serializable {
     @Column(name = "show_games_on_profile")
     private Boolean showGamesOnProfile;
 
+    /** Language chosen in the web or the app ("pt", "en" or "es"), for emails. Null = unknown (Portuguese + English). */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "app_language", length = 5)
+    private String appLanguage;
+
     /** Stable "Sign in with Apple" user id (the token's sub claim). */
     @Column(name = "apple_subject", unique = true)
     private String appleSubject;

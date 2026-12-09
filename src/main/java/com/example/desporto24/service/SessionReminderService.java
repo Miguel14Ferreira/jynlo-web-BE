@@ -180,18 +180,41 @@ public class SessionReminderService {
                 return;
             }
             String link = uiAppUrl.replaceAll("/+$", "") + "/menu/events/" + sessionId;
-            String html = TransactionalEmailTemplate.render(
-                    HtmlUtils.htmlEscape(reminder.subject()),
-                    HtmlUtils.htmlEscape(reminder.message()),
-                    "Game reminder",
-                    reminder.organiser()
-                            ? "Your game is coming up. Open it to see who is going."
-                            : "Your game is coming up. Open it to see the details.",
-                    "Ver jogo / View game",
-                    link,
-                    "Podes desligar estes emails em Notificações › Gerir notificações.",
-                    "You can turn these emails off in Notifications › Manage notifications.");
-            emailSender.send(email, reminder.subject() + " — Jynlo", html);
+            String language = TransactionalEmailTemplate.languageOf(profile.getAppLanguage());
+            String html;
+            String subject;
+            if ("pt".equals(language)) {
+                html = TransactionalEmailTemplate.render(
+                        HtmlUtils.htmlEscape(reminder.subject()),
+                        HtmlUtils.htmlEscape(reminder.message()),
+                        "Game reminder",
+                        reminder.organiser()
+                                ? "Your game is coming up. Open it to see who is going."
+                                : "Your game is coming up. Open it to see the details.",
+                        "Ver jogo / View game",
+                        link,
+                        "Podes desligar estes emails em Notificações › Gerir notificações.",
+                        "You can turn these emails off in Notifications › Manage notifications.");
+                subject = reminder.subject() + " — Jynlo";
+            } else {
+                var title = new TransactionalEmailTemplate.Text("Lembrete de jogo", "Game reminder", "Recordatorio de partido");
+                html = TransactionalEmailTemplate.render(language, title,
+                        reminder.organiser()
+                                ? new TransactionalEmailTemplate.Text(reminder.message(),
+                                        "Your game is coming up. Open it to see who is going.",
+                                        "Tu partido es pronto. Ábrelo para ver quién va.")
+                                : new TransactionalEmailTemplate.Text(reminder.message(),
+                                        "Your game is coming up. Open it to see the details.",
+                                        "Tu partido es pronto. Ábrelo para ver los detalles."),
+                        new TransactionalEmailTemplate.Text("Ver jogo", "View game", "Ver partido"),
+                        link,
+                        new TransactionalEmailTemplate.Text(
+                                "Podes desligar estes emails em Notificações › Gerir notificações.",
+                                "You can turn these emails off in Notifications › Manage notifications.",
+                                "Puedes desactivar estos emails en Notificaciones › Gestionar notificaciones."));
+                subject = TransactionalEmailTemplate.subject(language, title);
+            }
+            emailSender.send(email, subject, html);
         } catch (RuntimeException failed) {
             log.warn("Pre-game reminder email skipped for session {}", sessionId, failed);
         }

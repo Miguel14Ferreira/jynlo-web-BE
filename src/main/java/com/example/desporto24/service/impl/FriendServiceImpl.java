@@ -111,8 +111,10 @@ public class FriendServiceImpl implements FriendService {
             // friendship request or accidentally opt a recipient into optional mail.
             if (preferenceService == null || preferenceService.allowsOptionalEmailCategory(
                     profile2.getUsername(), com.example.desporto24.service.NotificationPreferencesService.FRIEND_REQUEST)) {
-                emailService.send(profile2.getEmail(), "Pedido de amizade | Friend request — Jynlo",
-                        buildNewFriendRequestEmail(profile1.getUsername()));
+                emailService.send(profile2.getEmail(), com.example.desporto24.email.TransactionalEmailTemplate.subject(
+                                profile2.getAppLanguage(), new com.example.desporto24.email.TransactionalEmailTemplate.Text(
+                                        "Pedido de amizade", "Friend request", "Solicitud de amistad")),
+                        buildNewFriendRequestEmail(profile1.getUsername(), profile2.getAppLanguage()));
             }
         } catch (RuntimeException optionalEmailFailure) {
             // The request and in-app action remain available after either a preferences
@@ -304,17 +306,19 @@ public class FriendServiceImpl implements FriendService {
                 .orElse(null);
     }
 
-    private String buildNewFriendRequestEmail(String name) {
+    private String buildNewFriendRequestEmail(String name, String language) {
         String link = uiAppUrl.replaceAll("/+$", "") + "/menu/notifications";
-        return TransactionalEmailTemplate.render(
-                "Recebeste um pedido de amizade",
-                "@" + name + " enviou-te um pedido de amizade. Entra na tua conta para aceitar ou rejeitar o pedido.",
-                "Friend request",
-                "@" + name + " sent you a friend request. Sign in to accept or reject the request.",
-                "Ver pedido / View request",
+        return TransactionalEmailTemplate.render(language,
+                new TransactionalEmailTemplate.Text("Recebeste um pedido de amizade", "Friend request", "Has recibido una solicitud de amistad"),
+                new TransactionalEmailTemplate.Text(
+                        "@" + name + " enviou-te um pedido de amizade. Entra na tua conta para aceitar ou rejeitar o pedido.",
+                        "@" + name + " sent you a friend request. Sign in to accept or reject the request.",
+                        "@" + name + " te ha enviado una solicitud de amistad. Entra en tu cuenta para aceptarla o rechazarla."),
+                new TransactionalEmailTemplate.Text("Ver pedido", "View request", "Ver solicitud"),
                 link,
-                "O pedido também está disponível nas Notificações da app.",
-                "You can also find the request in Notifications in the app."
-        );
+                new TransactionalEmailTemplate.Text(
+                        "O pedido também está disponível nas Notificações da app.",
+                        "You can also find the request in Notifications in the app.",
+                        "La solicitud también está disponible en Notificaciones en la app."));
     }
 }
