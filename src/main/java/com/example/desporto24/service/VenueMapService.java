@@ -44,15 +44,28 @@ public class VenueMapService {
         if (bookableOnly && bookable.isEmpty()) return List.of();
         String onlyBookable = bookableOnly
                 ? " and id in (" + String.join(",", bookable.stream().map(String::valueOf).toList()) + ")" : "";
-        return jdbc.query("""
+        // Dense areas (Lisbon, Porto) can have more than MAX: keep the ones nearest the middle of the
+        // map, and always the venues that take bookings.
+        double cLat = (minLat + maxLat) / 2, cLon = (minLon + maxLon) / 2;
+        String bookableFirst = "";
+        List<MapVenue> first = new java.util.ArrayList<>();
+        if (!bookableOnly && !bookable.isEmpty()) {
+            first.addAll(inArea(minLat, maxLat, minLon, maxLon, true));
+            bookableFirst = " and id not in (" + String.join(",", bookable.stream().map(String::valueOf).toList()) + ")";
+        }
+        List<MapVenue> rest = jdbc.query("""
                 select id, name, city, sports, latitude, longitude from venue
                  where catalog_hidden = false and (? or adults_only = false)
                    and latitude between ? and ? and longitude between ? and ?
-                """ + onlyBookable + " order by id limit ?", (rs, i) -> {
+                """ + onlyBookable + bookableFirst
+                + " order by (latitude - ?) * (latitude - ?) + (longitude - ?) * (longitude - ?), id limit ?", (rs, i) -> {
                     long id = rs.getLong("id");
                     return new MapVenue(id, rs.getString("name"), rs.getString("city"), rs.getString("sports"),
                             rs.getDouble("latitude"), rs.getDouble("longitude"), bookable.contains(id));
-                }, adult, minLat, maxLat, minLon, maxLon, MAX);
+                }, adult, minLat, maxLat, minLon, maxLon, cLat, cLat, cLon, cLon, MAX);
+        if (first.isEmpty()) return rest;
+        first.addAll(rest.subList(0, Math.min(rest.size(), Math.max(0, MAX - first.size()))));
+        return first;
     }
 
     static void validate(double minLat, double maxLat, double minLon, double maxLon) {
