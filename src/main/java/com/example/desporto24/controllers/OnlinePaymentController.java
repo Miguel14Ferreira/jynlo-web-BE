@@ -11,8 +11,16 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class OnlinePaymentController {
     private final OnlinePaymentService service;
+    private final com.example.desporto24.service.SessionPaymentService sessionPayments;
 
     public record OnboardingRequest(String returnPath) {}
+
+    /** Games the signed-in player can pay now (feed card «Tens jogos por pagar»). */
+    @GetMapping("/api/payments/due")
+    public java.util.List<com.example.desporto24.service.SessionPaymentService.DuePayment> due(
+            org.springframework.security.core.Authentication auth) {
+        return sessionPayments.dueFor(auth.getName(), java.time.Instant.now());
+    }
 
     @GetMapping("/api/payments/online/status")
     public OnlinePaymentService.Status status(Authentication auth) {

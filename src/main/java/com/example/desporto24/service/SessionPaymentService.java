@@ -240,10 +240,10 @@ public class SessionPaymentService {
                 notify(player.getProfile(), session, "Já pagaste o jogo de " + game + "?",
                         "Se já pagaste " + amount + " ao organizador, toca aqui e marca «Já paguei».");
             } else if (online) {
-                notify(player.getProfile(), session, "Falta pagar o jogo de " + game,
+                notify(player.getProfile(), session, "Já podes pagar o jogo de " + game,
                         "Paga aqui " + amount + ", por MB WAY ou cartão. Ficas marcado como pago automaticamente.");
             } else {
-                notify(player.getProfile(), session, "Falta pagar o jogo de " + game,
+                notify(player.getProfile(), session, "Já podes pagar o jogo de " + game,
                         "Toca aqui para pagar " + amount
                                 + (transfer ? " por transferência ao organizador." : " por MB WAY ao organizador."));
             }
@@ -507,8 +507,36 @@ public class SessionPaymentService {
         }
     }
 
-    /** Players pay after the game (1h15 after the start), in the app or by MB WAY, so only people who played pay. */
-    public static final java.time.Duration PAY_AFTER_START = java.time.Duration.ofMinutes(75);
+    /** A game the signed-in player still has to pay, for the «Tens jogos por pagar» card in the feed. */
+    public record DuePayment(Long sessionId, String sport, Instant gameDate, BigDecimal amount, String method) {}
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public List<DuePayment> dueFor(String username, Instant now) {
+        Profile me = profiles.findUserByUsername(username).orElse(null);
+        if (me == null) return List.of();
+        List<DuePayment> out = new java.util.ArrayList<>();
+        Instant oldest = now.minus(java.time.Duration.ofDays(14));
+        for (SessionParticipant p : participants.findByProfileIdAndStateOrderByJoinedAtAsc(
+                me.getId(), com.example.desporto24.enumeration.ParticipantState.ACTIVE)) {
+            Session s = p.getSession();
+            if (s == null || s.getGameDate() == null || isOrganiser(s, me)) continue;
+            if (s.getStatus() == com.example.desporto24.enumeration.SessionStatus.CANCELLED) continue;
+            if (s.getPriceAmount() == null || s.getPriceAmount().signum() <= 0) continue;
+            Instant start = s.getGameDate().toInstant();
+            if (start.isBefore(oldest) || !payOpen(s, now)) continue;
+            SessionPaymentSetup setup = setups.findById(s.getId()).orElse(null);
+            String method = setup == null ? null : setup.getMethod();
+            if (method == null || IN_PERSON.equals(method)) continue;
+            var row = payments.findById(p.getId()).orElse(null);
+            if (row != null && (row.getClaimedAt() != null || row.getConfirmedAt() != null)) continue;
+            out.add(new DuePayment(s.getId(), s.getSport(), start, s.getPriceAmount(), method));
+        }
+        out.sort(java.util.Comparator.comparing(DuePayment::gameDate).reversed());
+        return out.size() > 5 ? out.subList(0, 5) : out;
+    }
+
+    /** Players pay after the game (1h after the start), in the app or by MB WAY, so only people who played pay. */
+    public static final java.time.Duration PAY_AFTER_START = java.time.Duration.ofMinutes(60);
 
     public static Instant payOpensAt(Session session) {
         return session == null || session.getGameDate() == null ? null

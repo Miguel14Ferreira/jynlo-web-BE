@@ -216,6 +216,31 @@ class SessionPaymentServiceTest {
     }
 
     @Test
+    void dueListShowsOpenUnpaidGamesForPlayersOnly() {
+        service.setMethod(7L, "ana", "MBWAY", "912345678");
+        Session game = sessions.findById(7L).orElseThrow();
+        game.setStatus(com.example.desporto24.enumeration.SessionStatus.OPEN);
+        java.time.Instant now = java.time.Instant.parse("2026-12-10T16:30:00Z");
+        game.setGameDate(java.util.Date.from(now.minus(java.time.Duration.ofMinutes(90))));
+        SessionParticipant rui = participants.findBySessionIdAndStateOrderByJoinedAtAsc(7L, ParticipantState.ACTIVE).get(1);
+        rui.setSession(game);
+        when(participants.findByProfileIdAndStateOrderByJoinedAtAsc(2L, ParticipantState.ACTIVE)).thenReturn(List.of(rui));
+        var due = service.dueFor("rui", now);
+        assertEquals(1, due.size());
+        assertEquals(7L, due.getFirst().sessionId());
+        // Not yet open: 30 minutes after the start.
+        game.setGameDate(java.util.Date.from(now.minus(java.time.Duration.ofMinutes(30))));
+        assertTrue(service.dueFor("rui", now).isEmpty());
+        // Already said they paid.
+        game.setGameDate(java.util.Date.from(now.minus(java.time.Duration.ofMinutes(90))));
+        game.setGameDate(java.util.Date.from(now.minus(java.time.Duration.ofMinutes(90))));
+        SessionParticipantPayment row = new SessionParticipantPayment();
+        row.setParticipantId(20L); row.setClaimedAt(now);
+        store.put(20L, row);
+        assertTrue(service.dueFor("rui", now).isEmpty());
+    }
+
+    @Test
     void afterTheGameOnlyUnpaidPlayersAreRemindedOnce() {
         var notifications = mock(com.example.desporto24.repository.NotificationsRepository.class);
         when(notifications.save(any())).thenAnswer(i -> i.getArgument(0));

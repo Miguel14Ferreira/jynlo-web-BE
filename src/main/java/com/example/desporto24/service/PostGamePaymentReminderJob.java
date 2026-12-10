@@ -15,8 +15,8 @@ import java.util.Date;
 import java.util.List;
 
 /**
- * "Falta pagar" after the game. A game usually lasts about an hour, so players who have not paid
- * are reminded 1h30 after the start. Never at night: between 23:00 and 09:00 (Lisbon) it waits
+ * "Já podes pagar" as soon as payment opens (1h after the start): players who have not paid get
+ * a notification. Never at night: between 23:00 and 09:00 (Lisbon) it waits
  * for the morning. Games older than three days are skipped so a late start never sends stale reminders.
  */
 @Slf4j
@@ -24,7 +24,7 @@ import java.util.List;
 @Component
 @org.springframework.context.annotation.Lazy(false)
 public class PostGamePaymentReminderJob {
-    static final Duration AFTER_START = Duration.ofMinutes(90);
+    static final Duration AFTER_START = SessionPaymentService.PAY_AFTER_START;
     static final Duration TOO_OLD = Duration.ofDays(3);
     private static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");
 
@@ -40,7 +40,7 @@ public class PostGamePaymentReminderJob {
         this.enabled = enabled;
     }
 
-    @Scheduled(fixedDelayString = "${jynlo.payments.post-game-check-ms:600000}",
+    @Scheduled(fixedDelayString = "${jynlo.payments.post-game-check-ms:120000}",
                initialDelayString = "${jynlo.payments.post-game-initial-delay-ms:180000}")
     public void run() {
         if (!enabled) return;
