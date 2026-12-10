@@ -676,3 +676,5 @@ databaseChangeLog:
       file: db/changelog/changes/2026-12-10-venue-catalog-hidden.yaml
   - include:
       file: db/changelog/changes/2026-12-10-player-left-notification.yaml
+  - include:
+      file: db/changelog/changes/2026-12-10-companies.yaml

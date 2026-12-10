@@ -9,4 +9,7 @@ public interface VenueManagerRepository extends JpaRepository<VenueManager, Long
     boolean existsByVenueIdAndUsernameIgnoreCase(Long venueId, String username);
     List<VenueManager> findByUsernameIgnoreCase(String username);
     List<VenueManager> findByVenueId(Long venueId);
+    java.util.Optional<VenueManager> findByVenueIdAndUsernameIgnoreCase(Long venueId, String username);
+    List<VenueManager> findByCompanyIdAndUsernameIgnoreCase(Long companyId, String username);
+    List<VenueManager> findByCompanyIdAndVenueId(Long companyId, Long venueId);
 }

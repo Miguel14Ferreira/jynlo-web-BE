@@ -22,4 +22,8 @@ public class VenueManager {
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
+    /** Set when this access comes from a company membership; removed with it. Null = personal access. */
+    @Column(name = "company_id")
+    private Long companyId;
 }
