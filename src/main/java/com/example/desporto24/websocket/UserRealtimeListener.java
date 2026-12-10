@@ -23,6 +23,13 @@ public class UserRealtimeListener {
         gateway.publishUserEvent(Set.of(event.username()), "NOTIFICATIONS_CHANGED");
     }
 
+    /** Any new notification row (also those without a push), so the bell updates without a refresh. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void notificationPersisted(NotificationRealtimeEntityListener.NotificationPersisted event) {
+        if (event == null || event.username() == null) return;
+        gateway.publishUserEvent(Set.of(event.username()), "NOTIFICATIONS_CHANGED");
+    }
+
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void inboxInvalidated(InboxInvalidatedEvent event) {
         if (event == null || event.usernames() == null) return;

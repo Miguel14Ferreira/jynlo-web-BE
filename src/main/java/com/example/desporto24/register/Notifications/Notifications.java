@@ -9,6 +9,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 @Entity
+@EntityListeners(com.example.desporto24.websocket.NotificationRealtimeEntityListener.class)
 @Data
 @RequiredArgsConstructor
 public class Notifications {
