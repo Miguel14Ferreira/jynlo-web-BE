@@ -405,6 +405,7 @@ public class MobilePushDeliveryService {
             case "SESSION_REMOVED" -> new String[]{"Partido", "Ya no estás inscrito en un partido."};
             case "WAITLIST_PROMOTED" -> new String[]{"¡Tienes plaza!", "Has salido de la lista de espera: ya estás inscrito en el partido."};
             case "SESSION_MEETING_POINT_UPDATED" -> new String[]{"Punto de encuentro cambiado", "Ha cambiado el punto de encuentro de uno de tus partidos."};
+            case "SESSION_PLAYER_LEFT" -> new String[]{"Alguien ha salido del partido", "Hay una plaza libre en un partido de tu comunidad."};
             case "SESSION_DETAILS_UPDATED" -> new String[]{"Partido actualizado", "Han cambiado los detalles de uno de tus partidos."};
             case "SESSION_POST_GAME_REVIEW" -> new String[]{"¿Qué tal el partido?", "Confirma la asistencia de tu último partido."};
             case "SESSION_INVITE" -> new String[]{"Invitación para jugar", "Te han invitado a un partido."};
@@ -448,6 +449,7 @@ public class MobilePushDeliveryService {
             case "SESSION_REMOVED" -> new String[]{"Game", "You are no longer signed up for a game."};
             case "WAITLIST_PROMOTED" -> new String[]{"You're in!", "You left the waiting list: you are now signed up for the game."};
             case "SESSION_MEETING_POINT_UPDATED" -> new String[]{"Meeting point changed", "The meeting point of one of your games changed."};
+            case "SESSION_PLAYER_LEFT" -> new String[]{"Someone left the game", "A spot opened up in one of your community games."};
             case "SESSION_DETAILS_UPDATED" -> new String[]{"Game updated", "The details of one of your games changed."};
             case "SESSION_POST_GAME_REVIEW" -> new String[]{"How did the game go?", "Confirm attendance for your last game."};
             case "SESSION_INVITE" -> new String[]{"Invitation to play", "You were invited to a game."};
@@ -490,6 +492,7 @@ public class MobilePushDeliveryService {
             case "SESSION_REMOVED" -> new String[]{"Sessão", "Deixaste de estar inscrito numa sessão."};
             case "WAITLIST_PROMOTED" -> new String[]{"Tens lugar!", "Saíste da lista de espera: já estás inscrito na sessão."};
             case "SESSION_MEETING_POINT_UPDATED" -> new String[]{"Ponto de encontro alterado", "O ponto de encontro de uma sessão tua mudou."};
+            case "SESSION_PLAYER_LEFT" -> new String[]{"Alguém saiu do jogo", "Abriu uma vaga num jogo da tua comunidade."};
             case "SESSION_DETAILS_UPDATED" -> new String[]{"Sessão atualizada", "Os detalhes de uma sessão tua mudaram."};
             case "SESSION_POST_GAME_REVIEW" -> new String[]{"Como correu o jogo?", "Confirma as presenças da última sessão."};
             case "SESSION_INVITE" -> new String[]{"Convite para jogar", "Convidaram-te para uma sessão."};

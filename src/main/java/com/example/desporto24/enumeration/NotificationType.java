@@ -6,6 +6,8 @@ public enum NotificationType {
     SESSION_CANCELLED,
     SESSION_MEETING_POINT_UPDATED,
     SESSION_DETAILS_UPDATED,
+    /** Someone left a community game: the others are told a spot opened. */
+    SESSION_PLAYER_LEFT,
     SESSION_POST_GAME_REVIEW,
     ATTENDANCE_DISPUTE_ACCEPTED,
     ATTENDANCE_DISPUTE_REJECTED,

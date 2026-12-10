@@ -174,6 +174,32 @@ public class SessionNotificationService {
                 "O organizador alterou os detalhes da sessão. Consulta a data, o local e as condições atuais."));
     }
 
+    /**
+     * Someone left a community game: the organiser and the players still in it are told,
+     * with how many are left, so the group can find a replacement in time.
+     */
+    @Transactional
+    public void notifyPlayerLeft(Session session, Profile leaver, int remaining, Integer maxParticipants) {
+        if (session == null || leaver == null) return;
+        Map<String, Profile> affected = new LinkedHashMap<>();
+        if (session.getProfile() != null && session.getProfile().getUsername() != null) {
+            affected.put(session.getProfile().getUsername(), session.getProfile());
+        }
+        participantRepository.findBySessionIdAndStateOrderByJoinedAtAsc(
+                session.getId(), ParticipantState.ACTIVE).stream()
+                .map(p -> p.getProfile())
+                .filter(p -> p != null && p.getUsername() != null && !p.getUsername().isBlank())
+                .forEach(p -> affected.putIfAbsent(p.getUsername(), p));
+        affected.remove(leaver.getUsername());
+        String sport = safePublicLabel(session.getSport(), "jogo");
+        String count = maxParticipants == null || maxParticipants <= 0
+                ? remaining + (remaining == 1 ? " jogador inscrito." : " jogadores inscritos.")
+                : "Ficam " + remaining + " de " + maxParticipants + ".";
+        affected.values().forEach(p -> save(p, session, NotificationType.SESSION_PLAYER_LEFT,
+                "@" + leaver.getUsername() + " saiu do jogo",
+                "@" + leaver.getUsername() + " saiu do jogo de " + sport + ". " + count));
+    }
+
     /** Public labels only: never include the exact address, password, or meeting point. */
     /** In-app (and mobile push, when enabled) pre-game reminder for one recipient. */
     @Transactional

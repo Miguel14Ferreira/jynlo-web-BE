@@ -62,6 +62,27 @@ class SessionNotificationServiceTest {
     }
 
     @Test
+    void playerLeavingTellsOrganiserAndRemainingPlayersButNotTheLeaver() {
+        Profile creator = profile(1L, "creator");
+        Profile stays = profile(2L, "fica");
+        Profile leaver = profile(3L, "saiu");
+        Session session = session(10L, creator);
+        session.setSport("Padel");
+        when(participantRepository.findBySessionIdAndStateOrderByJoinedAtAsc(10L, ParticipantState.ACTIVE))
+                .thenReturn(List.of(participant(session, creator), participant(session, stays)));
+
+        service.notifyPlayerLeft(session, leaver, 3, 4);
+
+        ArgumentCaptor<Notifications> captor = ArgumentCaptor.forClass(Notifications.class);
+        verify(notificationsRepository, times(2)).save(captor.capture());
+        assertEquals(List.of("creator", "fica"), captor.getAllValues().stream().map(Notifications::getUsername).toList());
+        Notifications first = captor.getAllValues().getFirst();
+        assertEquals(NotificationType.SESSION_PLAYER_LEFT, first.getType());
+        assertEquals("@saiu saiu do jogo", first.getSubject());
+        assertEquals("@saiu saiu do jogo de Padel. Ficam 3 de 4.", first.getMessage());
+    }
+
+    @Test
     void removalCreatesSessionRemovedNotification() {
         Profile profile = profile(2L, "miguel");
         Session session = session(10L, profile(1L, "creator"));

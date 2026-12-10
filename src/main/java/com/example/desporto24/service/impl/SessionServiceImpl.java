@@ -1491,6 +1491,11 @@ public class SessionServiceImpl implements SessionService {
 
         waitlistPromotionService.promoteNext(session, now);
         invalidateConfirmedTeams(sessionId);
+        if (communityGame) {
+            int remaining = SessionCapacity.totalConfirmed(session,
+                    participantRepository.countBySessionIdAndState(sessionId, ParticipantState.ACTIVE));
+            sessionNotificationService.notifyPlayerLeft(session, actor, remaining, session.getMaxParticipants());
+        }
     }
 
     @Override
