@@ -126,6 +126,10 @@ public class SessionServiceImpl implements SessionService {
     @Autowired(required = false)
     private com.example.desporto24.service.VenueMapLinkService venueMapLinkService;
 
+    /** Places public games that only have a city at that city's centre on the (approximate) map. */
+    @Autowired(required = false)
+    private com.example.desporto24.service.CityCentreService cityCentres;
+
     /** Invitation verification is deliberately scoped to its named recipient. */
     @Autowired(required = false)
     private SessionInviteRepository directInviteRepository;
@@ -734,6 +738,14 @@ public class SessionServiceImpl implements SessionService {
                 && session.getVenue() != null) {
             latitude = session.getVenue().getLatitude();
             longitude = session.getVenue().getLongitude();
+        }
+        if ((latitude == null || longitude == null) && cityCentres != null
+                && session.getCity() != null && !session.getCity().isBlank()) {
+            var centre = cityCentres.centreOf(session.getCity());
+            if (centre.isPresent()) {
+                latitude = centre.get().latitude();
+                longitude = centre.get().longitude();
+            }
         }
         SessionDiscoveryLocationGrid.ApproximatePoint coarsePoint = null;
         if (latitude != null && longitude != null
