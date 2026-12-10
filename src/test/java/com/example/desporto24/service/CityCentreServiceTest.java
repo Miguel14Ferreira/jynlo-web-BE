@@ -33,4 +33,15 @@ class CityCentreServiceTest {
         assertNull(offline.parse("{\"features\":[]}"));
         assertNull(offline.parse("{\"features\":[{\"geometry\":{\"coordinates\":[200,95]}}]}"));
     }
+
+    @Test
+    void englishCityNamesAreSavedInPortuguese() {
+        assertEquals("Lisboa", CityCentreService.portugueseName(" Lisbon "));
+        assertEquals("Porto", CityCentreService.portugueseName("OPORTO"));
+        assertEquals("Açores", CityCentreService.portugueseName("Azores"));
+        assertEquals("Lisboa", CityCentreService.portugueseName("Lisboa"));
+        assertEquals("Madrid", CityCentreService.portugueseName("Madrid"));
+        assertEquals("Lisbon, Portugal", CityCentreService.portugueseName("Lisbon, Portugal"));
+        assertNull(CityCentreService.portugueseName(null));
+    }
 }

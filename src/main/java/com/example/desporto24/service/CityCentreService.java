@@ -91,6 +91,17 @@ public class CityCentreService {
         this.lookupEnabled = lookupEnabled;
     }
 
+    private static final Map<String, String> ENGLISH_TO_PORTUGUESE = Map.of(
+            "lisbon", "Lisboa", "oporto", "Porto", "azores", "Açores", "lisbonne", "Lisboa");
+
+    /** "Lisbon" → "Lisboa", "Oporto" → "Porto": games keep the Portuguese name; anything else is kept as written. */
+    public static String portugueseName(String city) {
+        if (city == null) return null;
+        String trimmed = city.trim();
+        String portuguese = ENGLISH_TO_PORTUGUESE.get(key(trimmed));
+        return portuguese == null || trimmed.contains(",") ? trimmed : portuguese;
+    }
+
     /** "Lisboa", " LISBOA ", "Lisbon, Portugal" → "lisboa" / "lisbon"; accents removed. */
     static String key(String city) {
         if (city == null) return "";

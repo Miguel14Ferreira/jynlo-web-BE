@@ -23,7 +23,7 @@ public class SessionMapperImpl implements SessionMapper{
             String encodedPassword = passwordEncoder.encode(sessionDTO.getPassword());
             session.setPassword(encodedPassword);
             session.setAddress(sessionDTO.getAddress());
-            session.setCity(sessionDTO.getCity());
+            session.setCity(com.example.desporto24.service.CityCentreService.portugueseName(sessionDTO.getCity()));
             session.setCreated_at(new Date());
             session.setEnabled(false);
             session.setPlayers(sessionDTO.getPlayers());
@@ -34,7 +34,7 @@ public class SessionMapperImpl implements SessionMapper{
             session.setUserId(generateUserId());
             session.setUsername(sessionDTO.getUsername());
             session.setAddress(sessionDTO.getAddress());
-            session.setCity(sessionDTO.getCity());
+            session.setCity(com.example.desporto24.service.CityCentreService.portugueseName(sessionDTO.getCity()));
             session.setCreated_at(new Date());
             session.setEnabled(false);
             session.setPlayers(sessionDTO.getPlayers());

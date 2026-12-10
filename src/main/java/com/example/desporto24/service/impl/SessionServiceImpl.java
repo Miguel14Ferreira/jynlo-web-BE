@@ -418,7 +418,9 @@ public class SessionServiceImpl implements SessionService {
                 .resolve(sport, request.playFormat()));
         session.setSkillLevel(request.skillLevel());
         session.setGameDate(Date.from(gameDate));
-        session.setCity(linkedVenue == null ? request.city() : linkedVenue.getCity());
+        session.setCity(linkedVenue == null
+                ? com.example.desporto24.service.CityCentreService.portugueseName(request.city())
+                : linkedVenue.getCity());
         session.setAddress(linkedVenue == null ? request.address() : linkedVenue.getAddress());
         session.setGoogleMapsUrl(com.example.desporto24.service.SessionGoogleMapsLink.normalize(request.googleMapsUrl()));
         session.setGoogleMapsPinVerified(session.getGoogleMapsUrl() != null
@@ -1052,7 +1054,7 @@ public class SessionServiceImpl implements SessionService {
                 || priceAmount.scale() > 2 || priceAmount.precision() > 10) {
             throw new IllegalArgumentException("O preço deve ser válido e ter no máximo duas casas decimais");
         }
-        String newCity = city == null ? "" : city.trim();
+        String newCity = city == null ? "" : com.example.desporto24.service.CityCentreService.portugueseName(city);
         String newAddress = address == null ? "" : address.trim();
         if (newCity.isBlank() || newCity.length() > 120
                 || newAddress.isBlank() || newAddress.length() > 255) {

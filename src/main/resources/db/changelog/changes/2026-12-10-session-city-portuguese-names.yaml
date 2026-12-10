@@ -1,0 +1,11 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-10-session-city-portuguese-names
+      author: jynlo
+      comment: Games created with English city names show the Portuguese name (same as the app already displays).
+      changes:
+        - sql:
+            sql: >-
+              UPDATE session SET city = 'Lisboa' WHERE lower(trim(city)) IN ('lisbon', 'lisbonne');
+              UPDATE session SET city = 'Porto' WHERE lower(trim(city)) = 'oporto';
+              UPDATE session SET city = 'Açores' WHERE lower(trim(city)) = 'azores';
