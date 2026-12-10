@@ -77,6 +77,48 @@ class VenueStatsServiceTest {
         assertThat(stats.courts()).extracting(VenueStatsService.CourtStats::occupancyPercent).containsExactly(50, 30);
         assertThat(stats.confirmedByWeekday()[0]).isEqualTo(3);
         assertThat(stats.confirmedByHour()[19]).isEqualTo(2);
+        assertThat(stats.unpaidPast()).isEqualTo(2);
+        assertThat(stats.unpaidPastCents()).isEqualTo(2000);
+        assertThat(stats.daily()).hasSize(7);
+        assertThat(stats.daily().getFirst().confirmed()).isEqualTo(3);
+        assertThat(stats.daily().getFirst().occupancyPercent()).isEqualTo(40);
+        assertThat(stats.averageBookedHoursPerCourtPerDay()).isEqualTo(0.3);
+        assertThat(stats.previous().confirmed()).isZero();
+    }
+
+    @Test
+    void courtFilterKeepsOnlyThatCourt() {
+        Instant from = LocalDate.of(2026, 12, 7).atStartOfDay(VenueStatsService.ZONE).toInstant();
+        Instant to = LocalDate.of(2026, 12, 14).atStartOfDay(VenueStatsService.ZONE).toInstant();
+        VenueCourt c1 = new VenueCourt(); c1.setId(1L); c1.setName("Campo 1");
+        VenueCourt c2 = new VenueCourt(); c2.setId(2L); c2.setName("Campo 2");
+        when(courts.findByVenueIdAndActiveTrueOrderByIdAsc(5L)).thenReturn(List.of(c1, c2));
+        when(hours.findByVenueIdOrderByDayOfWeekAscOpenTimeAsc(5L)).thenReturn(List.of());
+        when(bookings.findByVenueIdAndStartAtGreaterThanEqualAndStartAtLessThan(eq(5L), eq(from), eq(to))).thenReturn(List.of(
+                booking(1, "ana", "2026-12-07T19:00:00Z", 90, VenueBookingRequest.Status.CONFIRMED, 2400, true),
+                booking(2, "rui", "2026-12-07T19:00:00Z", 90, VenueBookingRequest.Status.CONFIRMED, 2400, true)));
+        var stats = service.compute(5L, 7, from, to, 2L, to);
+        assertThat(stats.confirmed()).isEqualTo(1);
+        assertThat(stats.courts()).extracting(VenueStatsService.CourtStats::courtId).containsExactly(2L);
+    }
+
+    @Test
+    void quietSlotsAreOpenHoursThatStayEmpty() {
+        VenueOpeningHours tuesday = new VenueOpeningHours();
+        tuesday.setDayOfWeek((short) 2); tuesday.setOpenTime("14:00"); tuesday.setCloseTime("22:00");
+        Instant from = LocalDate.of(2026, 11, 2).atStartOfDay(VenueStatsService.ZONE).toInstant();
+        Instant to = LocalDate.of(2026, 11, 30).atStartOfDay(VenueStatsService.ZONE).toInstant();
+        List<VenueBookingRequest> rows = new java.util.ArrayList<>();
+        for (String d : List.of("2026-11-03", "2026-11-10", "2026-11-17", "2026-11-24")) {
+            rows.add(booking(1, "ana", d + "T18:00:00Z", 240, VenueBookingRequest.Status.CONFIRMED, 2000, true));
+        }
+        var quiet = VenueStatsService.quietSlots(List.of(tuesday), rows, from, to, 1, Instant.parse("2026-12-10T12:00:00Z"));
+        assertThat(quiet).hasSize(1);
+        assertThat(quiet.getFirst().dayOfWeek()).isEqualTo(2);
+        assertThat(quiet.getFirst().startTime()).isEqualTo("14:00");
+        assertThat(quiet.getFirst().endTime()).isEqualTo("18:00");
+        assertThat(quiet.getFirst().occupancyPercent()).isZero();
+        assertThat(quiet.getFirst().nextDate()).isEqualTo("2026-12-15");
     }
 
     @Test

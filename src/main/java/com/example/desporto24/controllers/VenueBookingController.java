@@ -55,8 +55,9 @@ public class VenueBookingController {
     // Signed-in.
     @GetMapping("/venues/{id}/management/stats")
     public com.example.desporto24.service.VenueStatsService.VenueStats stats(@PathVariable Long id,
-            @RequestParam(required = false) Integer days, Authentication auth) {
-        return stats.stats(id, auth.getName(), days);
+            @RequestParam(required = false) Integer days, @RequestParam(required = false) Long courtId,
+            Authentication auth) {
+        return stats.stats(id, auth.getName(), days, courtId);
     }
 
     @GetMapping("/venues/{id}/management")
