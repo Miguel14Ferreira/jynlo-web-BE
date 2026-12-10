@@ -155,6 +155,15 @@ public class SessionInviteService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         return invites.findByInviteeIdAndStatusOrderByCreatedAtDesc(actor.getId(), SessionInviteStatus.PENDING)
                 .stream()
+                // A cancelled, finished or already started game can no longer be accepted.
+                .filter(invite -> {
+                    Session game = invite.getSession();
+                    return game != null
+                            && game.getStatus() != SessionStatus.CANCELLED
+                            && game.getStatus() != SessionStatus.COMPLETED
+                            && game.getGameDate() != null
+                            && game.getGameDate().toInstant().isAfter(Instant.now());
+                })
                 .map(invite -> {
                     Session game = invite.getSession();
                     // Metadata is scoped to the authenticated invitee; do not disclose

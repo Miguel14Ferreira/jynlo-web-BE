@@ -292,6 +292,25 @@ class SessionInviteServiceTest {
 
 
     @Test
+    void pendingInboxHidesCancelledAndStartedGames() {
+        when(profiles.findUserByUsername("jogador")).thenReturn(Optional.of(recipient));
+        Session cancelled = new Session();
+        cancelled.setId(2L); cancelled.setStatus(SessionStatus.CANCELLED);
+        cancelled.setGameDate(Date.from(Instant.now().plusSeconds(3600)));
+        Session started = new Session();
+        started.setId(3L); started.setStatus(SessionStatus.OPEN);
+        started.setGameDate(Date.from(Instant.now().minusSeconds(60)));
+        SessionInvite a = new SessionInvite(); a.setId(1L); a.setInviter(owner); a.setSession(cancelled);
+        SessionInvite b = new SessionInvite(); b.setId(2L); b.setInviter(owner); b.setSession(started);
+        SessionInvite c = new SessionInvite(); c.setId(3L); c.setInviter(owner); c.setSession(session);
+        when(invites.findByInviteeIdAndStatusOrderByCreatedAtDesc(20L, SessionInviteStatus.PENDING))
+                .thenReturn(java.util.List.of(a, b, c));
+        var pending = service.pendingFor("jogador");
+        assertEquals(1, pending.size());
+        assertEquals(3L, pending.getFirst().id());
+    }
+
+    @Test
     void pendingInboxShowsGameMetadataWithoutPrivateAddressOrPlayerNames() {
         when(profiles.findUserByUsername("jogador")).thenReturn(Optional.of(recipient));
         SessionInvite invite=new SessionInvite();

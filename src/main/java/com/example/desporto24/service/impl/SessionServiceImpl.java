@@ -1364,10 +1364,10 @@ public class SessionServiceImpl implements SessionService {
     private void assertJoinable(Session session) {
         if (session.getStatus() == SessionStatus.CANCELLED
                 || session.getStatus() == SessionStatus.COMPLETED) {
-            throw new IllegalStateException("Session is not open for joining");
+            throw new IllegalStateException("Este jogo já não aceita inscrições.");
         }
         if (session.getGameDate() == null || !session.getGameDate().toInstant().isAfter(Instant.now())) {
-            throw new IllegalStateException("Session has already started");
+            throw new IllegalStateException("Este jogo já começou.");
         }
     }
 
