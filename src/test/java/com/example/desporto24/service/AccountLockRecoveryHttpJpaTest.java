@@ -160,7 +160,7 @@ class AccountLockRecoveryHttpJpaTest {
 
         // Email must have been composed, not actually delivered.
         var emailBody = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(outboundEmail, times(1)).send(eq(EMAIL), emailBody.capture());
+        verify(outboundEmail, times(1)).send(eq(EMAIL), org.mockito.ArgumentMatchers.contains("Jynlo"), emailBody.capture());
         var saved = tokens.findAll();
         assertEquals(1, saved.size());
         ConfirmationToken recovery = saved.get(0);
