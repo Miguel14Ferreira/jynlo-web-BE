@@ -71,6 +71,15 @@ public class AdminVenueImportController {
 
     public record CatalogHiddenRequest(boolean hidden) {}
 
+    /** Whether a venue is hidden from the catalogue (for the admin button on the venue page). */
+    @GetMapping("/{id}/hidden")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    public Map<String, Object> catalogHidden(@PathVariable Long id) {
+        var venue = venueRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Recinto não encontrado"));
+        return Map.of("id", venue.getId(), "hidden", venue.isCatalogHidden());
+    }
+
     /** Admins hide or show a venue in search, map and suggestions (reversible; games keep their venue). */
     @PutMapping("/{id}/hidden")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
