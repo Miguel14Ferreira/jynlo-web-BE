@@ -121,10 +121,12 @@ public class NotificationServiceImpl implements NotificationService {
         String token = createConfirmationToken(profile.getUsername());
         String link = uiAppUrl.replaceAll("/+$", "")
                 + "/login/resetPassword/" + token;
-        emailService.send(
-                profile.getEmail(),
-                buildAccountLockedRecoveryEmail(profile.getUsername(), link)
-        );
+        String language = profile.getAppLanguage();
+        var title = new com.example.desporto24.email.TransactionalEmailTemplate.Text(
+                "Acessos à conta bloqueados", "Account access blocked", "Accesos a la cuenta bloqueados");
+        emailService.send(profile.getEmail(),
+                com.example.desporto24.email.TransactionalEmailTemplate.subject(language, title),
+                buildAccountLockedRecoveryEmail(profile.getUsername(), link, language, title));
     }
 
     private String createConfirmationToken(String username) {
@@ -277,15 +279,19 @@ public class NotificationServiceImpl implements NotificationService {
         return friendRequest;
     }
 
-    private String buildAccountLockedRecoveryEmail(String name, String link) {
-        return "<h2>Acessos à conta bloqueados</h2>"
-                + "<p>Olá " + name + ",</p>"
-                + "<p>Os acessos à tua conta JYNLO foram bloqueados por motivos de segurança.</p>"
-                + "<p>Todos os tokens de sessão anteriores deixaram de ser válidos.</p>"
-                + "<p>Para recuperares o acesso, define uma nova palavra-passe através deste link:</p>"
-                + "<p><a href=\"" + link + "\">Recuperar e desbloquear conta</a></p>"
-                + "<p>O link expira em 15 minutos.</p>"
-                + "<p>Cumprimentos,<br>JYNLO MANAGEMENT TEAM</p>";
+    private String buildAccountLockedRecoveryEmail(String name, String link, String language,
+                                                   com.example.desporto24.email.TransactionalEmailTemplate.Text title) {
+        return com.example.desporto24.email.TransactionalEmailTemplate.render(language, title,
+                new com.example.desporto24.email.TransactionalEmailTemplate.Text(
+                        "Olá " + name + ", os acessos à tua conta Jynlo foram bloqueados por segurança e todas as sessões abertas foram terminadas. Para recuperares o acesso, define uma nova palavra-passe.",
+                        "Hi " + name + ", access to your Jynlo account was blocked for security and every open session was signed out. To get back in, set a new password.",
+                        "Hola, " + name + ". Se han bloqueado por seguridad los accesos a tu cuenta de Jynlo y se han cerrado todas las sesiones abiertas. Para recuperar el acceso, define una nueva contraseña."),
+                new com.example.desporto24.email.TransactionalEmailTemplate.Text("Recuperar e desbloquear conta", "Recover and unlock account", "Recuperar y desbloquear la cuenta"),
+                link,
+                new com.example.desporto24.email.TransactionalEmailTemplate.Text(
+                        "O link expira em 15 minutos.",
+                        "This link expires in 15 minutes.",
+                        "El enlace caduca en 15 minutos."));
     }
 
     private String buildEmergencyResetPasswordMail(String name, String link) {

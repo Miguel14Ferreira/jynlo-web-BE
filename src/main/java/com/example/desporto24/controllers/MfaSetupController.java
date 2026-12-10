@@ -1,5 +1,7 @@
 package com.example.desporto24.controllers;
 
+import com.example.desporto24.email.TransactionalEmailTemplate;
+
 import com.example.desporto24.encryption.AES;
 import com.example.desporto24.exception.UserNotFoundException;
 import com.example.desporto24.mapper.ProfileMapper;
@@ -34,6 +36,8 @@ public class MfaSetupController {
     private final MfaSettingsAttemptLimiter mfaSettingsAttemptLimiter;
     private final EmailService emailService;
     private final NotificationsRepository notificationsRepository;
+    @org.springframework.beans.factory.annotation.Value("${ui.app.url:https://jynlosports.com}")
+    private String uiAppUrl = "https://jynlosports.com";
 
     @PostMapping("/setup")
     public ResponseEntity<MfaSetupResponse> setup(Authentication authentication) {
@@ -121,14 +125,29 @@ public class MfaSetupController {
                 : "A autenticação multifator foi desativada na tua conta Jynlo.";
 
         if (profile.getEmail() != null && !profile.getEmail().isBlank()) {
-            emailService.send(
-                    profile.getEmail(),
-                    "<h2>" + title + "</h2>"
-                            + "<p>Olá " + profile.getUsername() + ",</p>"
-                            + "<p>" + description + "</p>"
-                            + "<p>Se não foste tu, altera imediatamente a tua palavra-passe e contacta a equipa Jynlo.</p>"
-                            + "<p>Cumprimentos,<br>Equipa Jynlo</p>"
-            );
+            String language = profile.getAppLanguage();
+            String name = profile.getUsername();
+            var emailTitle = enabled
+                    ? new TransactionalEmailTemplate.Text("Verificação em dois passos ativada", "Two-step verification turned on", "Verificación en dos pasos activada")
+                    : new TransactionalEmailTemplate.Text("Verificação em dois passos desativada", "Two-step verification turned off", "Verificación en dos pasos desactivada");
+            var message = enabled
+                    ? new TransactionalEmailTemplate.Text(
+                            "Olá " + name + ", a verificação em dois passos com app de autenticação foi ativada na tua conta Jynlo.",
+                            "Hi " + name + ", two-step verification with an authenticator app was turned on for your Jynlo account.",
+                            "Hola, " + name + ". Se ha activado la verificación en dos pasos con app de autenticación en tu cuenta de Jynlo.")
+                    : new TransactionalEmailTemplate.Text(
+                            "Olá " + name + ", a verificação em dois passos foi desativada na tua conta Jynlo.",
+                            "Hi " + name + ", two-step verification was turned off for your Jynlo account.",
+                            "Hola, " + name + ". Se ha desactivado la verificación en dos pasos en tu cuenta de Jynlo.");
+            emailService.send(profile.getEmail(),
+                    TransactionalEmailTemplate.subject(language, emailTitle),
+                    TransactionalEmailTemplate.render(language, emailTitle, message,
+                            new TransactionalEmailTemplate.Text("Redefinir palavra-passe", "Reset password", "Restablecer contraseña"),
+                            uiAppUrl.replaceAll("/+$", "") + "/login/resetPassword",
+                            new TransactionalEmailTemplate.Text(
+                                    "Se foste tu, não precisas de fazer nada. Se não foste tu, redefine já a palavra-passe e contacta a equipa Jynlo.",
+                                    "If this was you, no action is needed. If it wasn't, reset your password now and contact the Jynlo team.",
+                                    "Si has sido tú, no tienes que hacer nada. Si no, restablece ya la contraseña y contacta con el equipo de Jynlo.")));
         }
 
         Notifications notification = new Notifications(

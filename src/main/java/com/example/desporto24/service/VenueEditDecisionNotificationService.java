@@ -69,28 +69,33 @@ public class VenueEditDecisionNotificationService {
             var profile = profiles.findUserByUsernameIgnoreCase(decision.username()).orElse(null);
             if (profile == null || !Boolean.TRUE.equals(profile.getEnabled())
                     || profile.getEmail() == null || profile.getEmail().isBlank()) return;
-            String title = decision.approved() ? "A tua sugestão foi aprovada" : "A tua sugestão foi rejeitada";
+            String language = profile.getAppLanguage();
             String destination = appUrl.replaceAll("/+$", "") + "/menu/venues/" + decision.venueId();
-            String html = "<div style=\"font-family:Arial,sans-serif;line-height:1.6\">"
-                    + "<h2>" + escape(title) + "</h2>"
-                    + "<p>A tua proposta de alteração para o recinto <strong>"
-                    + escape(decision.venueName()) + "</strong> foi "
-                    + (decision.approved() ? "aprovada." : "rejeitada.") + "</p>"
-                    + (decision.note() == null || decision.note().isBlank() ? ""
-                        : "<p><strong>Resposta da administração:</strong> " + escape(decision.note()) + "</p>")
-                    + "<p><a href=\"" + escape(destination) + "\">Consultar recinto na Jynlo</a></p>"
-                    + "<p>Estas notificações opcionais podem ser desativadas nas tuas preferências da Jynlo.</p>"
-                    + "</div>";
-            emailService.send(profile.getEmail(), "Jynlo — " + title, html);
+            String venue = decision.venueName() == null ? "" : decision.venueName();
+            boolean ok = decision.approved();
+            var title = ok
+                    ? new com.example.desporto24.email.TransactionalEmailTemplate.Text("A tua sugestão foi aprovada", "Your suggestion was approved", "Tu sugerencia se ha aprobado")
+                    : new com.example.desporto24.email.TransactionalEmailTemplate.Text("A tua sugestão foi rejeitada", "Your suggestion was rejected", "Tu sugerencia se ha rechazado");
+            String note = decision.note() == null || decision.note().isBlank() ? "" : decision.note().trim();
+            var message = new com.example.desporto24.email.TransactionalEmailTemplate.Text(
+                    "A tua proposta de alteração para o recinto " + venue + " foi " + (ok ? "aprovada." : "rejeitada.")
+                            + (note.isEmpty() ? "" : " Resposta da administração: " + note),
+                    "Your proposed change to " + venue + " was " + (ok ? "approved." : "rejected.")
+                            + (note.isEmpty() ? "" : " Reply from the team: " + note),
+                    "Tu propuesta de cambio para la instalación " + venue + " se ha " + (ok ? "aprobado." : "rechazado.")
+                            + (note.isEmpty() ? "" : " Respuesta del equipo: " + note));
+            String html = com.example.desporto24.email.TransactionalEmailTemplate.render(language, title, message,
+                    new com.example.desporto24.email.TransactionalEmailTemplate.Text("Consultar recinto na Jynlo", "View venue on Jynlo", "Ver instalación en Jynlo"),
+                    destination,
+                    new com.example.desporto24.email.TransactionalEmailTemplate.Text(
+                            "Estas notificações opcionais podem ser desativadas nas tuas preferências da Jynlo.",
+                            "You can turn these optional notifications off in your Jynlo preferences.",
+                            "Puedes desactivar estas notificaciones opcionales en tus preferencias de Jynlo."));
+            emailService.send(profile.getEmail(), com.example.desporto24.email.TransactionalEmailTemplate.subject(language, title), html);
         } catch (RuntimeException ex) {
             // The approved/rejected decision must never be undone by an email outage.
             log.warn("Optional venue decision email could not be delivered; suggestion decision remains final", ex);
         }
     }
 
-    private static String escape(String value) {
-        return (value == null ? "" : value).replace("&", "&amp;")
-                .replace("<", "&lt;").replace(">", "&gt;")
-                .replace("\"", "&quot;").replace("'", "&#39;");
-    }
 }
