@@ -28,6 +28,11 @@ public class VenueMapService {
     }
 
     public List<MapVenue> inArea(double minLat, double maxLat, double minLon, double maxLon) {
+        return inArea(minLat, maxLat, minLon, maxLon, false);
+    }
+
+    /** bookableOnly: zoomed-out views show only the venues that take bookings in Jynlo. */
+    public List<MapVenue> inArea(double minLat, double maxLat, double minLon, double maxLon, boolean bookableOnly) {
         validate(minLat, maxLat, minLon, maxLon);
         boolean adult = adultVenueAccess != null && adultVenueAccess.viewerIsAdult();
         Set<Long> bookable = new HashSet<>(jdbc.queryForList("""
@@ -36,12 +41,14 @@ public class VenueMapService {
                    and exists (select 1 from venue_opening_hours h where h.venue_id = m.venue_id)
                    and not exists (select 1 from venue_booking_pause p where p.venue_id = m.venue_id)
                 """, Long.class));
+        if (bookableOnly && bookable.isEmpty()) return List.of();
+        String onlyBookable = bookableOnly
+                ? " and id in (" + String.join(",", bookable.stream().map(String::valueOf).toList()) + ")" : "";
         return jdbc.query("""
                 select id, name, city, sports, latitude, longitude from venue
                  where catalog_hidden = false and (? or adults_only = false)
                    and latitude between ? and ? and longitude between ? and ?
-                 order by id limit ?
-                """, (rs, i) -> {
+                """ + onlyBookable + " order by id limit ?", (rs, i) -> {
                     long id = rs.getLong("id");
                     return new MapVenue(id, rs.getString("name"), rs.getString("city"), rs.getString("sports"),
                             rs.getDouble("latitude"), rs.getDouble("longitude"), bookable.contains(id));

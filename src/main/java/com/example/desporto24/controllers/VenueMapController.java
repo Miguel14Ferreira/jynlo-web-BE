@@ -16,7 +16,8 @@ public class VenueMapController {
 
     @GetMapping("/api/venues/map")
     public List<VenueMapService.MapVenue> inArea(@RequestParam double minLat, @RequestParam double maxLat,
-                                                 @RequestParam double minLon, @RequestParam double maxLon) {
-        return service.inArea(minLat, maxLat, minLon, maxLon);
+                                                 @RequestParam double minLon, @RequestParam double maxLon,
+                                                 @RequestParam(defaultValue = "false") boolean bookableOnly) {
+        return service.inArea(minLat, maxLat, minLon, maxLon, bookableOnly);
     }
 }
