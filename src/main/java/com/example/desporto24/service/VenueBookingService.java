@@ -179,6 +179,11 @@ public class VenueBookingService {
     public record TeamMember(String username, Instant since) {}
     public record Team(Long venueId, String venueName, List<TeamMember> members, List<ClaimView> pendingClaims) {}
 
+    /** For other venue services (statistics): managers of this venue, or Jynlo admins. */
+    public void requireManagerOrAdminAccess(Long venueId, String username) {
+        requireManagerOrAdmin(venueId, username);
+    }
+
     private void requireManagerOrAdmin(Long venueId, String username) {
         venue(venueId);
         if (username != null && (managers.existsByVenueIdAndUsernameIgnoreCase(venueId, username) || admin(username))) return;

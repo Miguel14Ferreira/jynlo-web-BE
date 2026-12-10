@@ -16,6 +16,7 @@ public class VenueBookingController {
     private final VenueBookingService service;
     private final com.example.desporto24.service.payment.VenueOnlinePaymentService onlinePayments;
     private final com.example.desporto24.service.VenueClaimVerificationService verification;
+    private final com.example.desporto24.service.VenueStatsService stats;
 
     public record ClaimRequest(String roleDescription, String contactPhone, String fullName, String roleType, String certidaoCode) {}
     public record CodeBody(String code) {}
@@ -52,6 +53,12 @@ public class VenueBookingController {
     }
 
     // Signed-in.
+    @GetMapping("/venues/{id}/management/stats")
+    public com.example.desporto24.service.VenueStatsService.VenueStats stats(@PathVariable Long id,
+            @RequestParam(required = false) Integer days, Authentication auth) {
+        return stats.stats(id, auth.getName(), days);
+    }
+
     @GetMapping("/venues/{id}/management")
     public ManagementStatus status(@PathVariable Long id, Authentication auth) {
         return service.status(id, auth.getName());

@@ -296,4 +296,11 @@ public interface SessionRepository extends JpaRepository<Session, Long> {
     /** The organiser's previous game in the same community (for unpaid reminders). */
     java.util.Optional<Session> findFirstByCommunity_IdAndProfile_IdAndGameDateBeforeOrderByGameDateDesc(
             Long communityId, Long profileId, Date before);
+
+    /** Games created on Jynlo at one venue within a window (venue statistics). */
+    @org.springframework.data.jpa.repository.Query(
+            "select count(s) from Session s where s.venue.id = :venueId and s.gameDate >= :from and s.gameDate < :to")
+    long countAtVenueBetween(@org.springframework.data.repository.query.Param("venueId") Long venueId,
+                             @org.springframework.data.repository.query.Param("from") java.util.Date from,
+                             @org.springframework.data.repository.query.Param("to") java.util.Date to);
 }
