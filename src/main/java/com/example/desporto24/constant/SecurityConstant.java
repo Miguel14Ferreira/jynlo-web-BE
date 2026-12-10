@@ -52,6 +52,7 @@ public final class SecurityConstant {
 
     public static final String[] PUBLIC_URLS = {
             "/api/auth/login",
+            "/api/public/venue-onboarding",
             "/api/auth/google/**",
             "/api/auth/apple/**",
             "/api/auth/facebook/**",
