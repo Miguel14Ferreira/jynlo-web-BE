@@ -35,6 +35,19 @@ public class Company {
     /** Set by Jynlo admins after checking who the company is; shown as a badge on its public page. */
     @Column(nullable = false)
     private boolean verified;
+    /** @handle of the company profile (lowercase, unique); null until chosen. */
+    @Column(length = 30, unique = true)
+    private String handle;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private Visibility visibility = Visibility.PUBLIC;
+    @Column(name = "logo_url", length = 600)
+    private String logoUrl;
+    @Column(name = "cover_url", length = 600)
+    private String coverUrl;
+
+    /** Private: members and posts only for accepted followers; venues always stay in the catalogue. */
+    public enum Visibility { PUBLIC, PRIVATE }
     @Column(name = "created_by", nullable = false, length = 120)
     private String createdBy;
     @Column(name = "created_at", nullable = false)

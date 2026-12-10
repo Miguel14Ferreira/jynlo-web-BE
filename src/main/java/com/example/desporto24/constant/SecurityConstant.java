@@ -24,6 +24,7 @@ public final class SecurityConstant {
     public static final String[] PUBLIC_GET_URLS = {
             "/api/communities/search",
             "/api/public/companies/*",
+            "/api/public/companies/profile/*",
             "/api/public/venues/*/company",
             "/api/communities/*/presentation",
             "/api/sessions",

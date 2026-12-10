@@ -678,3 +678,5 @@ databaseChangeLog:
       file: db/changelog/changes/2026-12-10-player-left-notification.yaml
   - include:
       file: db/changelog/changes/2026-12-10-companies.yaml
+  - include:
+      file: db/changelog/changes/2026-12-11-company-profile.yaml
