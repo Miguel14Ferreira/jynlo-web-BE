@@ -34,7 +34,7 @@ public class ExceptionHandling {
     protected static final String NOT_ENOUGH_PERMISSION = "Não tens permissões suficientes.";
     protected static final String TOKEN_NOT_VERIFIED = "O teu email ainda não está verificado, por favor verifica o teu email";
     protected static final String ERROR_PATH = "/error";
-    protected static final String ALREADY_FRIENDS = "Tu já tens este perfil na tua lista de amigos!";
+    protected static final String ALREADY_FRIENDS = "Este perfil já está nos teus contactos.";
 
     @ExceptionHandler(CommunityInvitePendingException.class)
     public ResponseEntity<HttpResponse> communityInvitePending(

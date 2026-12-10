@@ -419,7 +419,7 @@ public class MobilePushDeliveryService {
             case "CALL_MISSED" -> new String[]{"Llamada perdida", "Has perdido una llamada en Jynlo."};
             case "VENUE_BOOKING" -> new String[]{"Reserva de pista", "Hay novedades sobre una reserva de pista. Abre Jynlo para verlas."};
             case "SOCIAL_NEW_FOLLOWER" -> new String[]{"Nuevo seguidor", "Alguien ha empezado a seguirte."};
-            case "SOCIAL_FRIEND_ACCEPTED" -> new String[]{"Nuevo amigo", "Han aceptado tu solicitud de amistad."};
+            case "SOCIAL_FRIEND_ACCEPTED" -> new String[]{"Nuevo contacto", "Ahora os seguís mutuamente."};
             case "SOCIAL_MESSAGE_REQUEST_ACCEPTED" -> new String[]{"Solicitud de mensaje aceptada", "Ya podéis hablar. Abre Jynlo para responder."};
             case "SOCIAL_FOLLOW_REQUEST_ACCEPTED" -> new String[]{"Solicitud aceptada", "Ya sigues un perfil privado."};
             case "SOCIAL_FOLLOW_REQUEST" -> new String[]{"Nueva solicitud para seguirte", "Alguien ha pedido seguirte. Abre Jynlo para aceptar o rechazar."};
@@ -463,7 +463,7 @@ public class MobilePushDeliveryService {
             case "CALL_MISSED" -> new String[]{"Missed call", "You missed a call on Jynlo."};
             case "VENUE_BOOKING" -> new String[]{"Court booking", "There is news about a court booking. Open Jynlo to see it."};
             case "SOCIAL_NEW_FOLLOWER" -> new String[]{"New follower", "Someone started following you."};
-            case "SOCIAL_FRIEND_ACCEPTED" -> new String[]{"New friend", "Your friend request was accepted."};
+            case "SOCIAL_FRIEND_ACCEPTED" -> new String[]{"New contact", "You now follow each other."};
             case "SOCIAL_MESSAGE_REQUEST_ACCEPTED" -> new String[]{"Message request accepted", "You can now chat. Open Jynlo to reply."};
             case "SOCIAL_FOLLOW_REQUEST_ACCEPTED" -> new String[]{"Follow request accepted", "You now follow a private profile."};
             case "SOCIAL_FOLLOW_REQUEST" -> new String[]{"New follow request", "Someone asked to follow you. Open Jynlo to accept or decline."};
@@ -506,7 +506,7 @@ public class MobilePushDeliveryService {
             case "CALL_MISSED" -> new String[]{"Chamada perdida", "Perdeste uma chamada na Jynlo."};
             case "VENUE_BOOKING" -> new String[]{"Reserva de campo", "Há novidades sobre uma reserva de campo. Abre a Jynlo para veres."};
             case "SOCIAL_NEW_FOLLOWER" -> new String[]{"Novo seguidor", "Alguém começou a seguir-te."};
-            case "SOCIAL_FRIEND_ACCEPTED" -> new String[]{"Novo amigo", "Aceitaram o teu pedido de amizade."};
+            case "SOCIAL_FRIEND_ACCEPTED" -> new String[]{"Novo contacto", "Agora seguem-se um ao outro."};
             case "SOCIAL_MESSAGE_REQUEST_ACCEPTED" -> new String[]{"Pedido de mensagem aceite", "Já podem conversar. Abre a Jynlo para responder."};
             case "SOCIAL_FOLLOW_REQUEST_ACCEPTED" -> new String[]{"Pedido aceite", "Já segues um perfil privado."};
             case "SOCIAL_FOLLOW_REQUEST" -> new String[]{"Novo pedido para seguir", "Alguém pediu para te seguir. Abre a Jynlo para aceitar ou recusar."};

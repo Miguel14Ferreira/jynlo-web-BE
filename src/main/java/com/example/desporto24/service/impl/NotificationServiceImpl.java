@@ -161,7 +161,7 @@ public class NotificationServiceImpl implements NotificationService {
         if (socialNotifier == null) return;
         socialNotifier.inboxChanged(sender, accepter);
         socialNotifier.notify(sender, accepter, com.example.desporto24.enumeration.NotificationType.SOCIAL_FRIEND_ACCEPTED,
-                "Novo amigo", "@" + accepter + " aceitou o teu pedido de amizade.");
+                "Novo contacto", "@" + accepter + " e tu agora seguem-se um ao outro.");
     }
 
     @Override

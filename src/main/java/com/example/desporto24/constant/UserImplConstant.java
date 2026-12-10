@@ -30,8 +30,8 @@ public class UserImplConstant {
     public static final String NEW_IDEA = "Muito obrigado pela tua sugestão, foi-te enviado um mail com mais informação";
     public static final String DISABLED_PERFIL = "A tua conta está agora bloqueada. Foi enviado um novo mail para o teu email, pedimos que sigas atentamente as instruções para os próximos passos";
     public static final String DELETED_NOTIFICATION = "Esta notificação foi eliminada com sucesso";
-    public static final String REMOVED_FRIEND = " foi removido da tua lista de amigos";
-    public static final String ACCEPTED_FRIEND_REQUEST = "Tens um novo amigo na tua lista de amigos";
+    public static final String REMOVED_FRIEND = " deixou de estar nos teus contactos";
+    public static final String ACCEPTED_FRIEND_REQUEST = "Tens um novo contacto";
     public static final String NULL_RESULTS = "Não há resultados nesta pesquisa";
     public static final String INVALID_URL = "Este path é invalido, por favor tenta novamente";
     public static final String REGISTRATION_CONFIRMED = "A confirmação de email foi efetuada com sucesso, podes agora aceder à tua conta clicando no botão abaixo";
@@ -40,7 +40,7 @@ public class UserImplConstant {
     public static final String CHAT_BLOCKED = "Este chat está bloqueado";
     public static final String BLOCKED = "A partir deste momento o chat está bloqueado";
     public static final String UNBLOCKED = "A partir deste momento o chat está desbloqueado";
-    public static final String ALREADY_FRIENDS = "Tu já tens este perfil na tua lista de amigos!";
+    public static final String ALREADY_FRIENDS = "Este perfil já está nos teus contactos.";
     public static final String FRIEND_REQUEST_SELF = "Não podes enviar um pedido de amizade para o teu próprio perfil.";
     public static final String FRIEND_REQUEST_ALREADY_PENDING = "Já existe um pedido de amizade pendente entre estes perfis.";
     public static final String NO_NOTIFICATION_FOUND = "Não foi encontrada nenhuma notificação";
