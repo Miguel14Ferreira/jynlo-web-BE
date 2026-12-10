@@ -25,6 +25,7 @@ public class UserImplConstant {
     public static final String PASSWORD_RESET_INITIATED = "Foi enviado um mail para o email colocado para efetuar o reset à tua password";
     public static final String PASSWORD_RESET_SUCCESS = "A tua palavra passe foi alterada com sucesso, podes aceder à tua conta com a tua nova palavra-passe";
     public static final String NEW_SESSION = "Está criada a tua nova sessão";
+    public static final String FOLLOWING_NOW = "Agora segues este perfil.";
     public static final String FRIEND_REQUEST = "Foi enviado um novo pedido de amizade a este utilizador";
     public static final String UPDATED_PERFIL = "A tua informação de perfil foi atualizada com sucesso";
     public static final String NEW_IDEA = "Muito obrigado pela tua sugestão, foi-te enviado um mail com mais informação";

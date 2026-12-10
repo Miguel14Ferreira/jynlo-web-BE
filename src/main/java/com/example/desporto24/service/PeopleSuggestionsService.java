@@ -163,9 +163,11 @@ public class PeopleSuggestionsService {
                         + " and moderation_suspended_at is null and coalesce(enabled, true)",
                 ranked.stream().map(p -> p.id).toArray())
                 .forEach(row -> profiles.put(((Number) row.get("id")).longValue(), row));
-        Set<String> sent = new HashSet<>(jdbc.queryForList(
-                "select lower(perfil2) from friend_request where lower(perfil1) = lower(?) and confirmed_at is null",
-                String.class, myName));
+        // Waiting for a private profile to accept my follow request.
+        Set<String> sent = new HashSet<>(jdbc.queryForList("""
+                select lower(p.username) from profile_follow_request r join profile p on p.id = r.target_id
+                 where r.requester_id = ?
+                """, String.class, meId));
 
         List<Suggestion> out = new ArrayList<>();
         for (Pick p : ranked) {
@@ -202,6 +204,8 @@ public class PeopleSuggestionsService {
                   from user_block where blocker_profile_id = ? or blocked_profile_id = ?
                 """, Long.class, meId, meId, meId));
         out.addAll(jdbc.queryForList("select dismissed_id from people_suggestion_dismissal where viewer_id = ?", Long.class, meId));
+        // People I already follow are not suggestions any more.
+        out.addAll(jdbc.queryForList("select following_id from profile_follow where follower_id = ?", Long.class, meId));
         out.addAll(jdbc.queryForList("""
                 select p.id from friend_request r join profile p on lower(p.username) = lower(r.perfil1)
                  where lower(r.perfil2) = lower(?) and r.confirmed_at is null

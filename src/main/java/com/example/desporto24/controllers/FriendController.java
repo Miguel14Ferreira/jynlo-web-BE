@@ -30,17 +30,16 @@ import static org.springframework.http.HttpStatus.OK;
 public class FriendController {
 
     private final FriendService friendService;
+    /** Friend requests no longer exist: «adicionar» now follows (following back makes you contacts). */
+    private final com.example.desporto24.service.ProfileFollowService followService;
 
     // Friendship Management
     @PostMapping("/add/{username}")
     public ResponseEntity<HttpResponse> addFriendAuthenticated(
             @PathVariable String username,
             Authentication authentication) {
-        SendFriendRequest friendRequest = new SendFriendRequest();
-        friendRequest.setUsername1(authentication.getName());
-        friendRequest.setUsername2(username);
-        friendService.sendFriendRequest(friendRequest);
-        return buildResponse(FRIEND_REQUEST);
+        followService.follow(authentication.getName(), username);
+        return buildResponse(FOLLOWING_NOW);
     }
 
     @PostMapping("/add")
@@ -58,8 +57,8 @@ public class FriendController {
         SendFriendRequest authenticatedRequest = new SendFriendRequest();
         authenticatedRequest.setUsername1(authentication.getName());
         authenticatedRequest.setUsername2(friendRequest.getUsername2());
-        friendService.sendFriendRequest(authenticatedRequest);
-        return buildResponse(FRIEND_REQUEST);
+        followService.follow(authenticatedRequest.getUsername1(), authenticatedRequest.getUsername2());
+        return buildResponse(FOLLOWING_NOW);
     }
 
     @PutMapping("/{username}/block")

@@ -15,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.core.Authentication;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -26,6 +27,9 @@ class FriendControllerTest {
 
     @Mock
     private Authentication authentication;
+
+    @Mock
+    private com.example.desporto24.service.ProfileFollowService followService;
 
     @InjectMocks
     private FriendController controller;
@@ -100,11 +104,8 @@ class FriendControllerTest {
 
         controller.addFriend(request, authentication);
 
-        org.mockito.ArgumentCaptor<SendFriendRequest> captor =
-                org.mockito.ArgumentCaptor.forClass(SendFriendRequest.class);
-        verify(friendService).sendFriendRequest(captor.capture());
-        assertEquals("miguel", captor.getValue().getUsername1());
-        assertEquals("ana", captor.getValue().getUsername2());
+        verify(followService).follow("miguel", "ana");
+        verify(friendService, org.mockito.Mockito.never()).sendFriendRequest(any());
     }
 
     @Test
@@ -124,10 +125,8 @@ class FriendControllerTest {
         var response = controller.addFriendAuthenticated("ana", authentication);
 
         assertEquals(200, response.getStatusCode().value());
-
-        ArgumentCaptor<SendFriendRequest> captor = ArgumentCaptor.forClass(SendFriendRequest.class);
-        verify(friendService).sendFriendRequest(captor.capture());
-        assertEquals("miguel", captor.getValue().getUsername1());
-        assertEquals("ana", captor.getValue().getUsername2());
+        // «Adicionar» now follows: no more friend requests (or «Pedido de amizade» emails).
+        verify(followService).follow("miguel", "ana");
+        verify(friendService, org.mockito.Mockito.never()).sendFriendRequest(any());
     }
 }
