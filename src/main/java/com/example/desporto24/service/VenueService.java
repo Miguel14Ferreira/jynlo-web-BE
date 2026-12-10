@@ -509,7 +509,7 @@ public class VenueService {
                 venue.getTransport(),
                 venue.getOpeningHours(),
                 venue.getPriceInfo(),
-                venue.getWebsite(),
+                com.example.desporto24.util.CompetitorLinks.visible(venue.getWebsite()),
                 venue.getContact(),
                 venue.isParking(),
                 venue.getFreeParking(),
@@ -520,7 +520,7 @@ public class VenueService {
                 venue.getCreatedBy() == null ? null : venue.getCreatedBy().getUsername(),
                 venue.getCreatedAt(),
                 venue.getDistrict(),
-                venue.getBookingUrl(),
+                com.example.desporto24.util.CompetitorLinks.visible(venue.getBookingUrl()),
                 venue.getFreeAccess(),
                 venue.getSourceReference(),
                 venue.isAdultsOnly()

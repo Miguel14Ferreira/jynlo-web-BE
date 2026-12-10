@@ -69,7 +69,7 @@ public class SitemapController {
                 .map(v -> new PrerenderVenue(v.getId(), v.getName(), v.getCity(), v.getDistrict(), v.getAddress(), v.getSports(),
                         v.getVenueType(), v.getSurfaceType(), v.getEnvironmentType() == null ? null : v.getEnvironmentType().name(),
                         v.getLatitude(), v.getLongitude(), v.getOpeningHours(), v.getPriceInfo(), v.isParking(), v.isLighting(),
-                        v.getBookingUrl()))
+                        com.example.desporto24.util.CompetitorLinks.visible(v.getBookingUrl())))
                 .toList();
         return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePublic()).body(list);
     }

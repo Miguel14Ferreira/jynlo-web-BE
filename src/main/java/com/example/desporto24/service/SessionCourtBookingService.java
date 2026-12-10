@@ -104,7 +104,8 @@ public class SessionCourtBookingService {
         String suggested = null;
         if (session.getVenue() != null) {
             for (String candidate : new String[] {session.getVenue().getBookingUrl(), session.getVenue().getWebsite()}) {
-                if (suggested != null || candidate == null || candidate.isBlank()) continue;
+                if (suggested != null || candidate == null || candidate.isBlank()
+                        || com.example.desporto24.util.CompetitorLinks.isCompetitor(candidate)) continue;
                 try { suggested = safeUrl(candidate.trim()); } catch (ResponseStatusException ignored) { }
             }
         }
