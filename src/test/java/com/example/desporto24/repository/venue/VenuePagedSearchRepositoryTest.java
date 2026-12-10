@@ -250,6 +250,23 @@ class VenuePagedSearchRepositoryTest {
         assertThat(repository.findAllIdsForSitemap(PageRequest.of(0, 10))).doesNotContain(snooker.getId());
     }
 
+    @Test
+    void hidesCatalogHiddenVenuesFromSuggestionsAndSitemap() {
+        persist("Base Militar", "Lisboa", "Futebol");
+        persist("Pavilhão do Bairro", "Lisboa", "Futsal");
+        entityManager.flush();
+        var base = repository.suggest("base militar", "", "", "", true, PageRequest.of(0, 10))
+                .getContent().getFirst();
+        base.setCatalogHidden(true);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(repository.suggest("", "lisboa", "", "", true, PageRequest.of(0, 10)).getContent())
+                .extracting(Venue::getName).containsExactly("Pavilhão do Bairro");
+        assertThat(repository.findAllIdsForSitemap(PageRequest.of(0, 10))).doesNotContain(base.getId());
+        assertThat(repository.findById(base.getId())).isPresent();
+    }
+
     private void persist(String name, String city, String sports) {
         entityManager.persist(Venue.builder()
                 .name(name).city(city).address("Rua A")

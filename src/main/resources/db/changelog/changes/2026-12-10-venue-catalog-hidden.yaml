@@ -1,0 +1,14 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-10-venue-catalog-hidden
+      author: jynlo
+      dbms: postgresql
+      runInTransaction: true
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            schemaName: desporto24
+            tableName: venue
+      changes:
+        - sql:
+            sql: ALTER TABLE desporto24.venue ADD COLUMN IF NOT EXISTS catalog_hidden BOOLEAN NOT NULL DEFAULT FALSE;

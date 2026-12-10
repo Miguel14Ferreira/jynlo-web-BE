@@ -16,11 +16,11 @@ public interface VenueRepository extends JpaRepository<Venue, Long> {
     List<Venue> findAllByOrderByNameAsc();
 
     /** Ids only, for the public sitemap. */
-    @org.springframework.data.jpa.repository.Query("select v.id from Venue v where v.adultsOnly = false order by v.id")
+    @org.springframework.data.jpa.repository.Query("select v.id from Venue v where v.adultsOnly = false and v.catalogHidden = false order by v.id")
     List<Long> findAllIdsForSitemap(org.springframework.data.domain.Pageable page);
 
     /** Every public venue, for the pre-built pages search engines read. */
-    @org.springframework.data.jpa.repository.Query("select v from Venue v where v.adultsOnly = false order by v.id")
+    @org.springframework.data.jpa.repository.Query("select v from Venue v where v.adultsOnly = false and v.catalogHidden = false order by v.id")
     List<com.example.desporto24.model.venue.Venue> findAllForPrerender(org.springframework.data.domain.Pageable page);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -46,6 +46,7 @@ public interface VenueRepository extends JpaRepository<Venue, Long> {
                     'aaaaaeeeeiiiiooooouuuuc')) LIKE CONCAT('%', :city, '%') ESCAPE '!')
              AND (:district = '' OR v.district = :district)
              AND (:includeAdultsOnly = TRUE OR v.adultsOnly = FALSE)
+             AND v.catalogHidden = FALSE
              AND (:sport = '' OR
                   LOWER(FUNCTION('translate',
                     CONCAT(';', REPLACE(REPLACE(LOWER(COALESCE(v.sports, '')), ' ', ''), ',', ';'), ';'),

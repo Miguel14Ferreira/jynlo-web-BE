@@ -69,6 +69,20 @@ public class AdminVenueImportController {
         return Map.of("id", venue.getId(), "adultsOnly", venue.isAdultsOnly());
     }
 
+    public record CatalogHiddenRequest(boolean hidden) {}
+
+    /** Admins hide or show a venue in search, map and suggestions (reversible; games keep their venue). */
+    @PutMapping("/{id}/hidden")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @org.springframework.transaction.annotation.Transactional
+    public Map<String, Object> setCatalogHidden(@PathVariable Long id, @RequestBody CatalogHiddenRequest request) {
+        var venue = venueRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Recinto não encontrado"));
+        venue.setCatalogHidden(request.hidden());
+        venueRepository.save(venue);
+        return Map.of("id", venue.getId(), "hidden", venue.isCatalogHidden());
+    }
+
     @GetMapping("/coverage")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @org.springframework.transaction.annotation.Transactional(readOnly = true)

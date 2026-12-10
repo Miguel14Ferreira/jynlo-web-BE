@@ -56,6 +56,7 @@ public class VenueService {
             // When coordinates are provided, the radius replaces the textual city filter.
             boolean adult = adultVenueAccess.viewerIsAdult();
             return nearbyCandidates(latitude, longitude, radius).stream()
+                    .filter(venue -> !venue.isCatalogHidden())
                     .filter(venue -> adult || !venue.isAdultsOnly())
                     .filter(venue -> sportQuery == null
                             || (venue.getSports() != null && hasSport(venue.getSports(), sportQuery)))
@@ -76,7 +77,8 @@ public class VenueService {
 
         boolean adult = adultVenueAccess.viewerIsAdult();
         return venues.stream()
-                .filter(venue -> adult || !venue.isAdultsOnly())
+                .filter(venue -> !venue.isCatalogHidden())
+                    .filter(venue -> adult || !venue.isAdultsOnly())
                 .filter(venue -> sportQuery == null
                         || (venue.getSports() != null && hasSport(venue.getSports(), sportQuery)))
                 .map(this::toResponse)
@@ -137,6 +139,7 @@ public class VenueService {
         validateGeoSearch(latitude, longitude, radiusKm);
         boolean adult = adultVenueAccess.viewerIsAdult();
         var candidates = nearbyCandidates(latitude, longitude, radiusKm).stream()
+                .filter(v -> !v.isCatalogHidden())
                 .filter(v -> adult || !v.isAdultsOnly())
                 // Never present the reference locality as a neighbouring locality.
                 .filter(v -> !normalizeSearchFilter(v.getCity()).equals(normalizedCity))

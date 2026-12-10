@@ -164,6 +164,11 @@ public class Venue {
     @Column(name = "adults_only", nullable = false)
     private boolean adultsOnly;
 
+    /** Hidden from search, map and suggestions (e.g. military bases, private grounds); kept for existing games. */
+    @Column(name = "catalog_hidden", nullable = false)
+    @Builder.Default
+    private boolean catalogHidden = false;
+
     @Column(name = "free_access")
     private Boolean freeAccess;
 
