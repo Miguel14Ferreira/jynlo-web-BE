@@ -26,7 +26,7 @@ class TeamRebuildListenerTest {
     private final TeamRebuildListener listener = new TeamRebuildListener(teams, sessions, participants, notifications);
 
     private Session game() {
-        Session s = new Session(); s.setId(5L); s.setSport("Futebol");
+        Session s = new Session(); s.setId(5L); s.setSport("Futebol"); s.setMaxParticipants(10);
         Profile org = new Profile(); org.setId(1L); org.setUsername("org"); s.setProfile(org);
         return s;
     }
@@ -64,5 +64,14 @@ class TeamRebuildListenerTest {
         when(teams.suggest(anyLong(), anyString(), anyString())).thenThrow(new IllegalStateException("no"));
         listener.rebuild(new TeamRebuildListener.TeamsNeedRebuild(5L));
         verify(notifications, never()).notifyTeamsRebuilt(any());
+    }
+
+    @Test
+    void waitsForTheGamesOwnMinimumBeforeRemakingTeams() {
+        Session s = game(); s.setMinParticipants(8);
+        when(sessions.findById(5L)).thenReturn(Optional.of(s));
+        when(participants.countBySessionIdAndState(5L, ParticipantState.ACTIVE)).thenReturn(6L);
+        listener.rebuild(new TeamRebuildListener.TeamsNeedRebuild(5L));
+        verifyNoInteractions(teams);
     }
 }

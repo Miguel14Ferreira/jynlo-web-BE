@@ -39,7 +39,9 @@ public class TeamRebuildListener {
         Session session = sessions.findById(event.sessionId()).orElse(null);
         if (session == null || session.getProfile() == null || session.getProfile().getUsername() == null) return;
         long active = participants.countBySessionIdAndState(session.getId(), ParticipantState.ACTIVE);
-        if (active < SessionTeamSuggestionService.MIN_PLAYERS_FOR_TEAMS) return;
+        // Respect the game's own minimum; two teams always need at least 2 players each.
+        int needed = Math.max(SessionMinimumPlayers.required(session), SessionTeamSuggestionService.MIN_PLAYERS_FOR_TEAMS);
+        if (active < needed) return;
         String organiser = session.getProfile().getUsername();
         try {
             if (TeamBalancingSportPolicy.rankingCommunity(session) != null) {
