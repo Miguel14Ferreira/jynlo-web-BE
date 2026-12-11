@@ -66,8 +66,29 @@ public class SessionPresetController {
 
     public record SaveRequest(@NotBlank @Size(max = 70) String name,
                               @NotNull @Valid Settings settings) {}
+    /** mine=false: shared by someone else with one of my communities (read-only, «Da comunidade X · @owner»). */
     public record PresetResponse(Long id, String name, Settings settings,
-                                 Instant createdAt, Instant updatedAt) {}
+                                 Instant createdAt, Instant updatedAt,
+                                 Long sharedCommunityId, String sharedCommunityName, String ownerUsername, boolean mine) {
+        public PresetResponse(Long id, String name, Settings settings, Instant createdAt, Instant updatedAt) {
+            this(id, name, settings, createdAt, updatedAt, null, null, null, true);
+        }
+    }
+    public record ShareRequest(Long communityId) {}
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.repository.community.CommunityRepository communities;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.repository.community.CommunityMemberRepository members;
+
+    /** Owner or member of the community. */
+    private boolean inCommunity(Long communityId, Profile who) {
+        if (communityId == null || communities == null) return false;
+        var c = communities.findById(communityId).orElse(null);
+        if (c == null) return false;
+        if (c.getOwner() != null && who.getId().equals(c.getOwner().getId())) return true;
+        return members != null && members.existsByCommunityIdAndProfileId(communityId, who.getId());
+    }
 
     private Profile requireActor(Authentication auth) {
         if (auth == null || !auth.isAuthenticated()
@@ -117,11 +138,16 @@ public class SessionPresetController {
         catch (JsonProcessingException e) { throw new IllegalStateException("Preset serialization", e); }
     }
 
-    private PresetResponse response(SessionPreset p) {
+    private PresetResponse response(SessionPreset p) { return response(p, true); }
+
+    private PresetResponse response(SessionPreset p, boolean mine) {
         try {
+            String communityName = p.getSharedCommunityId() == null || communities == null ? null
+                    : communities.findById(p.getSharedCommunityId()).map(c -> c.getName()).orElse(null);
             return new PresetResponse(p.getId(), p.getName(),
                     mapper.readValue(p.getSettingsJson(), Settings.class),
-                    p.getCreatedAt(), p.getUpdatedAt());
+                    p.getCreatedAt(), p.getUpdatedAt(), p.getSharedCommunityId(), communityName,
+                    p.getOwner() == null ? null : p.getOwner().getUsername(), mine);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Invalid saved session preset", e);
         }
@@ -130,8 +156,19 @@ public class SessionPresetController {
     @GetMapping
     @Transactional(readOnly = true)
     public List<PresetResponse> mine(Authentication authentication) {
-        Long ownerId = requireActor(authentication).getId();
-        return presets.findAllByOwner_IdOrderByUpdatedAtDesc(ownerId).stream().map(this::response).toList();
+        Profile me = requireActor(authentication);
+        List<PresetResponse> out = new java.util.ArrayList<>(
+                presets.findAllByOwner_IdOrderByUpdatedAtDesc(me.getId()).stream().map(this::response).toList());
+        // Configurations shared with my communities by other members (I can use them, not change them).
+        if (members != null && communities != null) {
+            java.util.Set<Long> mine = myCommunityIds(me);
+            if (!mine.isEmpty()) {
+                presets.findAllBySharedCommunityIdInOrderByUpdatedAtDesc(mine).stream()
+                        .filter(p -> p.getOwner() != null && !me.getId().equals(p.getOwner().getId()))
+                        .map(p -> response(p, false)).forEach(out::add);
+            }
+        }
+        return out;
     }
 
     @PostMapping
@@ -170,6 +207,28 @@ public class SessionPresetController {
         preset.setName(request.name().trim());
         preset.setSettingsJson(serialize(request.settings()));
         return response(presets.saveAndFlush(preset));
+    }
+
+    /** Share one of my configurations with a community I belong to (or stop sharing it: communityId null). */
+    @PutMapping("/{id}/share")
+    @Transactional
+    public PresetResponse share(@PathVariable Long id, @RequestBody ShareRequest request, Authentication authentication) {
+        Profile me = requireActor(authentication);
+        SessionPreset preset = presets.findByIdAndOwner_Id(id, me.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        Long communityId = request == null ? null : request.communityId();
+        if (communityId != null && !inCommunity(communityId, me)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Só podes partilhar com comunidades de que fazes parte.");
+        }
+        preset.setSharedCommunityId(communityId);
+        return response(presets.saveAndFlush(preset));
+    }
+
+    private java.util.Set<Long> myCommunityIds(Profile me) {
+        java.util.Set<Long> ids = new java.util.HashSet<>();
+        if (members != null) members.findCommunityIdsByProfileId(me.getId()).forEach(ids::add);
+        if (communities != null) communities.findByOwnerId(me.getId()).forEach(c -> ids.add(c.getId()));
+        return ids;
     }
 
     @DeleteMapping("/{id}")

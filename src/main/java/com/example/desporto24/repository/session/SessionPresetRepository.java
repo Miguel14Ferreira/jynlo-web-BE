@@ -9,4 +9,5 @@ public interface SessionPresetRepository extends JpaRepository<SessionPreset, Lo
     List<SessionPreset> findAllByOwner_IdOrderByUpdatedAtDesc(Long ownerId);
     Optional<SessionPreset> findByIdAndOwner_Id(Long id, Long ownerId);
     long countByOwner_Id(Long ownerId);
+    List<SessionPreset> findAllBySharedCommunityIdInOrderByUpdatedAtDesc(java.util.Collection<Long> communityIds);
 }

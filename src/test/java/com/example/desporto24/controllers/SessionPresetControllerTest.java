@@ -112,4 +112,35 @@ class SessionPresetControllerTest {
                 () -> controller.mine(null)).getStatusCode().value());
         verifyNoInteractions(presets);
     }
+
+    @Test
+    void membersSeeConfigurationsSharedWithTheirCommunityButCannotShareOutsideIt() throws Exception {
+        var communities = mock(com.example.desporto24.repository.community.CommunityRepository.class);
+        var members = mock(com.example.desporto24.repository.community.CommunityMemberRepository.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(controller, "communities", communities);
+        org.springframework.test.util.ReflectionTestUtils.setField(controller, "members", members);
+        var pio = new com.example.desporto24.model.community.Community(); pio.setId(4L); pio.setName("Colegio Pio");
+        when(communities.findById(4L)).thenReturn(Optional.of(pio));
+        when(members.findCommunityIdsByProfileId(42L)).thenReturn(List.of(4L));
+        when(communities.findByOwnerId(42L)).thenReturn(List.of());
+        Profile miguel = new Profile(); miguel.setId(7L); miguel.setUsername("TMF14");
+        SessionPreset shared = new SessionPreset(); shared.setId(9L); shared.setOwner(miguel); shared.setName("Futsal 2.ª");
+        shared.setSharedCommunityId(4L);
+        shared.setSettingsJson(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(settings()));
+        when(presets.findAllByOwner_IdOrderByUpdatedAtDesc(42L)).thenReturn(List.of());
+        when(presets.findAllBySharedCommunityIdInOrderByUpdatedAtDesc(any())).thenReturn(List.of(shared));
+        var list = controller.mine(actor);
+        assertEquals(1, list.size());
+        assertFalse(list.get(0).mine());
+        assertEquals("Colegio Pio", list.get(0).sharedCommunityName());
+        assertEquals("TMF14", list.get(0).ownerUsername());
+
+        SessionPreset own = new SessionPreset(); own.setId(10L); own.setOwner(owner); own.setName("Meu");
+        own.setSettingsJson(shared.getSettingsJson());
+        when(presets.findByIdAndOwner_Id(10L, 42L)).thenReturn(Optional.of(own));
+        when(members.existsByCommunityIdAndProfileId(99L, 42L)).thenReturn(false);
+        when(communities.findById(99L)).thenReturn(Optional.of(new com.example.desporto24.model.community.Community()));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> controller.share(10L, new SessionPresetController.ShareRequest(99L), actor));
+    }
 }

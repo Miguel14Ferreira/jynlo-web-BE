@@ -1,0 +1,16 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-11-shared-presets
+      author: jynlo
+      dbms: postgresql
+      runInTransaction: true
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            schemaName: desporto24
+            tableName: session_preset
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE desporto24.session_preset ADD COLUMN IF NOT EXISTS shared_community_id BIGINT;
+              CREATE INDEX IF NOT EXISTS ix_session_preset_shared_community ON desporto24.session_preset (shared_community_id);

@@ -37,4 +37,7 @@ public interface CommunityMemberRepository extends JpaRepository<CommunityMember
     boolean existsByCommunityIdAndProfileId(Long communityId, Long profileId);
 
     long deleteByProfileId(Long profileId);
+
+    @org.springframework.data.jpa.repository.Query("select m.community.id from CommunityMember m where m.profile.id = :profileId")
+    java.util.List<Long> findCommunityIdsByProfileId(@org.springframework.data.repository.query.Param("profileId") Long profileId);
 }

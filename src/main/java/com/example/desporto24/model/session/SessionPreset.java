@@ -26,6 +26,10 @@ public class SessionPreset {
     @Column(nullable = false, length = 70)
     private String name;
 
+    /** Shared with this community: its members see it (read-only) when they create a game. */
+    @Column(name = "shared_community_id")
+    private Long sharedCommunityId;
+
     @Column(name = "settings_json", nullable = false, columnDefinition = "TEXT")
     private String settingsJson;
 
