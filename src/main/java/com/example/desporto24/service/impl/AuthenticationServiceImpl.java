@@ -593,11 +593,18 @@ public class AuthenticationServiceImpl implements AuthenticationService {
     @Override
     public void resendRegistrationConfirmation(
             String username, Long returnSessionId, Long returnCommunityId) {
-        String suppliedUsername = username == null ? "" : username.trim();
-        Profile profile = profileRepository.findUserByUsernameIgnoreCase(suppliedUsername)
-                .orElseThrow(() -> new UserNotFoundException(NO_USER_FOUND_BY_USERNAME));
+        String supplied = username == null ? "" : username.trim();
+        // People often type their email here instead of the username: accept both.
+        Optional<Profile> found = profileRepository.findUserByUsernameIgnoreCase(supplied);
+        if (found.isEmpty() && supplied.contains("@")) found = profileRepository.findUserByEmailIgnoreCase(supplied);
+        if (found.isEmpty()) {
+            log.info("Registration confirmation resend: no account for the supplied {}", supplied.contains("@") ? "email" : "username");
+            throw new UserNotFoundException(NO_USER_FOUND_BY_USERNAME);
+        }
+        Profile profile = found.get();
 
         if (Boolean.TRUE.equals(profile.getEnabled())) {
+            log.info("Registration confirmation resend skipped: {} is already confirmed", profile.getUsername());
             return;
         }
 

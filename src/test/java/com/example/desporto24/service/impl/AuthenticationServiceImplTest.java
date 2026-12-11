@@ -468,6 +468,23 @@ class AuthenticationServiceImplTest {
     }
 
     @Test
+    void resendConfirmationAlsoAcceptsTheEmail() {
+        Profile pending = new Profile();
+        pending.setUsername(TEST_USERNAME);
+        pending.setEnabled(false);
+        ProfileDTO dto = new ProfileDTO();
+        dto.setUsername(TEST_USERNAME);
+        dto.setEmail("fixture@example.test");
+        when(profileRepository.findUserByUsernameIgnoreCase("Fixture@Example.test")).thenReturn(Optional.empty());
+        when(profileRepository.findUserByEmailIgnoreCase("Fixture@Example.test")).thenReturn(Optional.of(pending));
+        when(profileMapper.toDto(pending)).thenReturn(dto);
+
+        service().resendRegistrationConfirmation(" Fixture@Example.test ");
+
+        verify(emailService).send(eq("fixture@example.test"), anyString(), anyString());
+    }
+
+    @Test
     void resendConfirmationPreservesSharedSessionDestination() {
         Profile pending = new Profile();
         pending.setUsername(TEST_USERNAME);
