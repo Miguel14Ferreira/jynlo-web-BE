@@ -13,8 +13,8 @@ import java.util.Set;
  */
 @Service
 public class VenueMapService {
-    /** More than this in one view and the client clusters anyway; keeps the answer small. */
-    static final int MAX = 1500;
+    /** Every catalogue venue fits: the zoomed-out map shows them all (the client groups them into bubbles). */
+    static final int MAX = 20000;
 
     public record MapVenue(Long id, String name, String city, String sports, double latitude, double longitude,
                            boolean acceptsBookings) {}
