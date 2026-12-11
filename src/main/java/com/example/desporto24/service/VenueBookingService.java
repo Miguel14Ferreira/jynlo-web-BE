@@ -106,8 +106,13 @@ public class VenueBookingService {
     public record CourtView(Long id, String name, String sport, Integer priceCents, int slotMinutes, boolean active) {}
     public record HoursView(int dayOfWeek, String openTime, String closeTime) {}
     /** paymentMethod: MBWAY, IN_PERSON or ONLINE (null = not set, pay at the venue); mbwayPhone only for its managers. */
+    /** managed: someone already runs this venue on Jynlo (no «gere este recinto?» invitation then). */
     public record Offer(Long venueId, boolean acceptsBookings, List<CourtView> courts, List<HoursView> hours,
-                        String paymentMethod, String mbwayPhone, Integer cancelHours, String refundMode) {
+                        String paymentMethod, String mbwayPhone, Integer cancelHours, String refundMode, boolean managed) {
+        public Offer(Long venueId, boolean acceptsBookings, List<CourtView> courts, List<HoursView> hours,
+                     String paymentMethod, String mbwayPhone, Integer cancelHours, String refundMode) {
+            this(venueId, acceptsBookings, courts, hours, paymentMethod, mbwayPhone, cancelHours, refundMode, acceptsBookings);
+        }
         public Offer(Long venueId, boolean acceptsBookings, List<CourtView> courts, List<HoursView> hours,
                      String paymentMethod, String mbwayPhone) {
             this(venueId, acceptsBookings, courts, hours, paymentMethod, mbwayPhone, 0, VenueCancellationPolicy.MANUAL);
@@ -390,7 +395,7 @@ public class VenueBookingService {
         String method = paymentSetups.findById(venueId).map(VenuePaymentSetup::getMethod).orElse(null);
         VenueCancellationPolicy p = policy(venueId);
         return new Offer(venueId, accepts, courtViews, hourViews, accepts ? method : null, null,
-                p.getCancelHours(), p.getRefundMode());
+                p.getCancelHours(), p.getRefundMode(), accepts || !managers.findByVenueId(venueId).isEmpty());
     }
 
     @Transactional(readOnly = true)

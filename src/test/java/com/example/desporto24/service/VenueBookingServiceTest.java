@@ -182,6 +182,15 @@ class VenueBookingServiceTest {
     }
 
     @Test
+    void theOfferSaysWhetherSomeoneAlreadyRunsTheVenue() {
+        when(hours.findByVenueIdOrderByDayOfWeekAscOpenTimeAsc(5L)).thenReturn(List.of());
+        when(managers.findByVenueId(5L)).thenReturn(List.of());
+        assertFalse(service.offer(5L).managed());
+        when(managers.findByVenueId(5L)).thenReturn(List.of(new VenueManager()));
+        assertTrue(service.offer(5L).managed());
+    }
+
+    @Test
     void requestsMustMatchAFreeSlotAndNotifyTheManager() {
         when(bookings.overlapping(eq(9L), any(), any(), any())).thenReturn(List.of());
         assertThrows(ResponseStatusException.class,
