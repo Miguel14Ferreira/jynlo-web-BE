@@ -25,6 +25,7 @@ import static com.fasterxml.jackson.annotation.JsonInclude.Include.NON_DEFAULT;
 @Getter
 @Setter
 @JsonInclude(NON_DEFAULT)
+@jakarta.persistence.EntityListeners(com.example.desporto24.websocket.SessionLiveEntityListener.class)
 public class Session {
 
     @Id

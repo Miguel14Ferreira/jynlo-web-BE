@@ -74,4 +74,16 @@ class SessionLiveGatewayTest {
         verify(many).sendMessage(new TextMessage("{\"type\":\"WATCH_REFUSED\",\"sessionId\":"
                 + (100 + SessionLiveGateway.MAX_WATCHES_PER_SOCKET + 1) + "}"));
     }
+
+    @Test
+    void cancellingOrEditingTheGameAndTheWaitingListAreSignalledToo() throws Exception {
+        WebSocketSession guest = socket("w");
+        gateway.handleTextMessage(guest, new TextMessage("{\"type\":\"WATCH\",\"sessionId\":9,\"guestToken\":\"tok\"}"));
+        var game = new com.example.desporto24.model.Session(); game.setId(9L);
+        new SessionLiveEntityListener().changed(game);
+        var wait = new com.example.desporto24.model.session.SessionWaitlist();
+        org.springframework.test.util.ReflectionTestUtils.setField(wait, "session", game);
+        new SessionLiveEntityListener().changed(wait);
+        verify(guest, times(2)).sendMessage(new TextMessage("{\"type\":\"SESSION_CHANGED\",\"sessionId\":9}"));
+    }
 }

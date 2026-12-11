@@ -20,6 +20,7 @@ import java.time.Instant;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@jakarta.persistence.EntityListeners(com.example.desporto24.websocket.SessionLiveEntityListener.class)
 public class SessionWaitlist {
 
     @Id
