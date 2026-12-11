@@ -1,0 +1,29 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-11-hide-reviewer-games
+      author: jynlo
+      dbms: postgresql
+      runInTransaction: true
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            schemaName: desporto24
+            tableName: session
+      comment: >
+        Games created by the store reviewers' test accounts (Google/Apple robots) are switched off: they no longer
+        show anywhere. Nothing is deleted and nobody is notified; the list kept here undoes it in one statement.
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE IF NOT EXISTS desporto24.session_reviewer_hidden (
+                session_id BIGINT PRIMARY KEY,
+                hidden_at TIMESTAMPTZ NOT NULL DEFAULT now()
+              );
+              INSERT INTO desporto24.session_reviewer_hidden (session_id)
+              SELECT s.id FROM desporto24.session s
+                JOIN desporto24.profile p ON p.id = s.perfil_id
+               WHERE p.review_account = TRUE
+                 AND (s.enabled IS NULL OR s.enabled = TRUE)
+              ON CONFLICT DO NOTHING;
+              UPDATE desporto24.session SET enabled = FALSE
+               WHERE id IN (SELECT session_id FROM desporto24.session_reviewer_hidden);
