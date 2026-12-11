@@ -48,9 +48,14 @@ public class ClientErrorReporter {
     private static final Pattern QUERY = Pattern.compile("\\?[^\\s)\"']*");
 
     private final Clock clock;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ErrorLogService errorLog;
     private final Map<String, AtomicInteger> counters = new ConcurrentHashMap<>();
     private volatile long window = -1;
 
+    void setErrorLog(ErrorLogService errorLog) { this.errorLog = errorLog; }
+
+    @org.springframework.beans.factory.annotation.Autowired
     public ClientErrorReporter() {
         this(Clock.systemUTC());
     }
@@ -84,6 +89,7 @@ public class ClientErrorReporter {
                 platform, version.isEmpty() ? "-" : version, route.isEmpty() ? "-" : route,
                 Boolean.TRUE.equals(report.fatal()), signedIn, message,
                 stack.replace("\n", " | "));
+        if (errorLog != null) errorLog.record(platform, version, route, message, stack, Boolean.TRUE.equals(report.fatal()));
         return true;
     }
 

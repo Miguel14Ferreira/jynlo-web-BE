@@ -215,9 +215,13 @@ public class ExceptionHandling {
         return text;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.service.clienterror.ErrorLogService errorLog;
+
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<HttpResponse> internalServerErrorException(Exception exception){
+    public ResponseEntity<HttpResponse> internalServerErrorException(Exception exception, jakarta.servlet.http.HttpServletRequest request){
         log.error("Unhandled request exception", exception);
+        if (errorLog != null) errorLog.recordServer(exception, request == null ? null : request.getRequestURI());
         return createHttpResponse(INTERNAL_SERVER_ERROR, INTERNAL_SERVER_ERROR_MSG);
     }
 

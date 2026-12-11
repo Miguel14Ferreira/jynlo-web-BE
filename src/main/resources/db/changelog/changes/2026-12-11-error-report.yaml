@@ -1,0 +1,25 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-11-error-report
+      author: jynlo
+      changes:
+        - createTable:
+            tableName: error_report
+            columns:
+              - column: {name: id, type: BIGINT, autoIncrement: true, constraints: {primaryKey: true, nullable: false}}
+              - column: {name: fingerprint, type: VARCHAR(64), constraints: {nullable: false, unique: true, uniqueConstraintName: uk_error_report_fingerprint}}
+              - column: {name: platform, type: VARCHAR(16), constraints: {nullable: false}}
+              - column: {name: app_version, type: VARCHAR(32)}
+              - column: {name: route, type: VARCHAR(120)}
+              - column: {name: message, type: VARCHAR(300), constraints: {nullable: false}}
+              - column: {name: stack, type: VARCHAR(1500)}
+              - column: {name: fatal, type: BOOLEAN, defaultValueBoolean: false, constraints: {nullable: false}}
+              - column: {name: occurrences, type: BIGINT, defaultValueNumeric: 1, constraints: {nullable: false}}
+              - column: {name: first_seen, type: TIMESTAMP WITH TIME ZONE, constraints: {nullable: false}}
+              - column: {name: last_seen, type: TIMESTAMP WITH TIME ZONE, constraints: {nullable: false}}
+              - column: {name: resolved_at, type: TIMESTAMP WITH TIME ZONE}
+        - createIndex:
+            tableName: error_report
+            indexName: ix_error_report_last_seen
+            columns:
+              - column: {name: last_seen}
