@@ -68,6 +68,12 @@ public class VenueBookingService {
     /** Optional for the same reason: proof that a venue's first manager really belongs to it. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private VenueClaimVerificationService verification;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.repository.company.CompanyMemberRepository companyMembers;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.repository.company.CompanyVenueRepository companyVenues;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.repository.company.CompanyRepository companyRepository;
     static final Set<String> ROLE_TYPES = Set.of("OWNER", "MANAGER", "STAFF");
 
     // ---- Views -------------------------------------------------------------------------
@@ -83,7 +89,16 @@ public class VenueBookingService {
     }
     public record ClaimView(Long id, Long venueId, String venueName, String venueCity, String username,
                             String roleDescription, String contactPhone, String status, Instant createdAt,
-                            Instant decidedAt, String decidedBy, String decisionNote) {}
+                            Instant decidedAt, String decidedBy, String decisionNote, Long companyId, String companyName) {
+        public ClaimView(Long id, Long venueId, String venueName, String venueCity, String username,
+                         String roleDescription, String contactPhone, String status, Instant createdAt,
+                         Instant decidedAt, String decidedBy, String decisionNote) {
+            this(id, venueId, venueName, venueCity, username, roleDescription, contactPhone, status, createdAt,
+                    decidedAt, decidedBy, decisionNote, null, null);
+        }
+    }
+    /** Published when an approved claim named a company: the company adds the venue (no circular wiring). */
+    public record ClaimApprovedForCompany(Long companyId, Long venueId, String username) {}
     public record CourtView(Long id, String name, String sport, Integer priceCents, int slotMinutes, boolean active) {}
     public record HoursView(int dayOfWeek, String openTime, String closeTime) {}
     /** paymentMethod: MBWAY, IN_PERSON or ONLINE (null = not set, pay at the venue); mbwayPhone only for its managers. */
@@ -124,7 +139,22 @@ public class VenueBookingService {
     @Transactional
     public ClaimView claim(Long venueId, String username, String roleDescription, String contactPhone,
                            String fullName, String roleType, String certidaoCode) {
+        return claim(venueId, username, roleDescription, contactPhone, fullName, roleType, certidaoCode, null);
+    }
+
+    /** companyId: optional, one of the person's companies; the venue joins it once the claim is approved. */
+    @Transactional
+    public ClaimView claim(Long venueId, String username, String roleDescription, String contactPhone,
+                           String fullName, String roleType, String certidaoCode, Long companyId) {
         Venue venue = venue(venueId);
+        if (companyId != null) {
+            if (companyMembers == null || companyMembers.findByCompanyIdAndUsernameIgnoreCase(companyId, username).isEmpty()) {
+                throw bad("Só podes pedir em nome de uma empresa de que fazes parte.");
+            }
+            if (companyVenues != null && companyVenues.findByVenueId(venueId).isPresent()) {
+                throw bad("Este recinto já pertence a uma empresa na Jynlo.");
+            }
+        }
         if (managers.existsByVenueIdAndUsernameIgnoreCase(venueId, username)) {
             throw conflict("Já geres este recinto.");
         }
@@ -162,6 +192,7 @@ public class VenueBookingService {
             if (!certidao.matches("[0-9A-Za-z-]{8,40}")) throw bad("O código da certidão permanente não parece válido.");
             claim.setCertidaoCode(certidao);
         }
+        claim.setCompanyId(companyId);
         VenueOwnershipClaim stored = claims.save(claim);
         ClaimView saved = claimView(stored, venue);
         // Only a venue's first manager is checked by Jynlo: the code goes to the venue's public contact.
@@ -303,6 +334,9 @@ public class VenueBookingService {
             manager.setCreatedAt(Instant.now());
             managers.save(manager);
             if (verification != null) verification.afterApproval(claim, venue);
+        }
+        if (approve && claim.getCompanyId() != null) {
+            events.publishEvent(new ClaimApprovedForCompany(claim.getCompanyId(), venue.getId(), claim.getUsername()));
         }
         notify(claim.getUsername(), venue.getId(),
                 approve ? "Pedido de gestão aprovado" : "Pedido de gestão recusado",
@@ -1129,10 +1163,13 @@ public class VenueBookingService {
         return new CourtView(c.getId(), c.getName(), c.getSport(), c.getPriceCents(), c.getSlotMinutes(), c.isActive());
     }
 
-    private static ClaimView claimView(VenueOwnershipClaim c, Venue venue) {
+    private ClaimView claimView(VenueOwnershipClaim c, Venue venue) {
+        String companyName = c.getCompanyId() == null || companyRepository == null ? null
+                : companyRepository.findById(c.getCompanyId()).map(x -> x.getName()).orElse(null);
         return new ClaimView(c.getId(), c.getVenueId(), venue == null ? null : venue.getName(),
                 venue == null ? null : venue.getCity(), c.getUsername(), c.getRoleDescription(), c.getContactPhone(),
-                c.getStatus().name(), c.getCreatedAt(), c.getDecidedAt(), c.getDecidedBy(), c.getDecisionNote());
+                c.getStatus().name(), c.getCreatedAt(), c.getDecidedAt(), c.getDecidedBy(), c.getDecisionNote(),
+                c.getCompanyId(), companyName);
     }
 
     private BookingView bookingView(VenueBookingRequest b) {

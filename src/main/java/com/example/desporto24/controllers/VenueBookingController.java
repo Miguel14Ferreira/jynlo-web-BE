@@ -18,7 +18,7 @@ public class VenueBookingController {
     private final com.example.desporto24.service.VenueClaimVerificationService verification;
     private final com.example.desporto24.service.VenueStatsService stats;
 
-    public record ClaimRequest(String roleDescription, String contactPhone, String fullName, String roleType, String certidaoCode) {}
+    public record ClaimRequest(String roleDescription, String contactPhone, String fullName, String roleType, String certidaoCode, Long companyId) {}
     public record CodeBody(String code) {}
     public record BookingRequestBody(Long courtId, String startAt, Long sessionId, String note) {}
     public record DecisionBody(String note) {}
@@ -106,7 +106,8 @@ public class VenueBookingController {
     public ClaimView claim(@PathVariable Long id, @RequestBody ClaimRequest body, Authentication auth) {
         return service.claim(id, auth.getName(), body == null ? null : body.roleDescription(),
                 body == null ? null : body.contactPhone(), body == null ? null : body.fullName(),
-                body == null ? null : body.roleType(), body == null ? null : body.certidaoCode());
+                body == null ? null : body.roleType(), body == null ? null : body.certidaoCode(),
+                body == null ? null : body.companyId());
     }
 
     @GetMapping("/venues/{id}/claims/verification")

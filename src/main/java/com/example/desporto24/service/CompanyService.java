@@ -256,6 +256,20 @@ public class CompanyService {
 
     // ---- helpers ----------------------------------------------------------------------------
 
+    /** A claim made "em nome de" a company was approved: the venue joins that company, if still possible. */
+    @org.springframework.context.event.EventListener
+    public void claimApproved(VenueBookingService.ClaimApprovedForCompany e) {
+        if (members.findByCompanyIdAndUsernameIgnoreCase(e.companyId(), e.username()).isEmpty()) return;
+        if (companyVenues.findByVenueId(e.venueId()).isPresent()) return;
+        if (companies.findById(e.companyId()).isEmpty()) return;
+        CompanyVenue cv = new CompanyVenue();
+        cv.setCompanyId(e.companyId());
+        cv.setVenueId(e.venueId());
+        cv.setCreatedAt(Instant.now());
+        companyVenues.save(cv);
+        for (CompanyMember m : members.findByCompanyIdOrderByCreatedAtAsc(e.companyId())) grantVenue(e.companyId(), e.venueId(), m.getUsername());
+    }
+
     private void grantVenue(Long companyId, Long venueId, String username) {
         if (venueManagers.existsByVenueIdAndUsernameIgnoreCase(venueId, username)) return;
         VenueManager vm = new VenueManager();

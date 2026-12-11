@@ -128,4 +128,29 @@ class CompanyServiceTest {
         service.update(7L, "ana", new CompanyService.CompanyInput("Outro Nome", null, null, null, null, null, null, null));
         assertThat(company.isVerified()).isFalse();
     }
+
+    @Test
+    void approvedClaimInNameOfCompanyAddsVenueAndGivesTeamAccess() {
+        member("ana", CompanyMember.Role.OWNER);
+        CompanyMember rui = member("rui", CompanyMember.Role.MANAGER);
+        when(members.findByCompanyIdOrderByCreatedAtAsc(7L)).thenReturn(List.of(rui));
+        when(companyVenues.findByVenueId(30L)).thenReturn(Optional.empty());
+        service.claimApproved(new VenueBookingService.ClaimApprovedForCompany(7L, 30L, "ana"));
+        ArgumentCaptor<CompanyVenue> cv = ArgumentCaptor.forClass(CompanyVenue.class);
+        verify(companyVenues).save(cv.capture());
+        assertThat(cv.getValue().getVenueId()).isEqualTo(30L);
+        ArgumentCaptor<VenueManager> vm = ArgumentCaptor.forClass(VenueManager.class);
+        verify(venueManagers).save(vm.capture());
+        assertThat(vm.getValue().getUsername()).isEqualTo("rui");
+    }
+
+    @Test
+    void approvedClaimSkipsWhenPersonLeftCompanyOrVenueTaken() {
+        when(members.findByCompanyIdAndUsernameIgnoreCase(7L, "ana")).thenReturn(Optional.empty());
+        service.claimApproved(new VenueBookingService.ClaimApprovedForCompany(7L, 30L, "ana"));
+        member("ana", CompanyMember.Role.OWNER);
+        when(companyVenues.findByVenueId(30L)).thenReturn(Optional.of(new CompanyVenue()));
+        service.claimApproved(new VenueBookingService.ClaimApprovedForCompany(7L, 30L, "ana"));
+        verify(companyVenues, never()).save(any());
+    }
 }

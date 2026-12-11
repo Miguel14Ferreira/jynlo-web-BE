@@ -44,6 +44,10 @@ public class VenueOwnershipClaim {
     @Column(name = "decision_note", length = 500)
     private String decisionNote;
 
+    /** Optional: the company the person asked for; on approval the venue joins it. */
+    @Column(name = "company_id")
+    private Long companyId;
+
     // ---- Proof that the person really runs the venue (Jynlo checks the first manager) ----
 
     /** The person's real name and how they relate to the venue: OWNER, MANAGER or STAFF. */

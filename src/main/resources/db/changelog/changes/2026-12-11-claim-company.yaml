@@ -1,0 +1,13 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-11-claim-company
+      author: jynlo
+      changes:
+        - addColumn:
+            tableName: venue_ownership_claim
+            columns:
+              - column:
+                  name: company_id
+                  type: BIGINT
+                  constraints:
+                    nullable: true
