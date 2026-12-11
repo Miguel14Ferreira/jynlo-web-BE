@@ -41,9 +41,11 @@ class TeamRebuildListenerTest {
     void remakesTeamsWithAFreshSplitAndTellsThePlayers() {
         when(sessions.findById(5L)).thenReturn(Optional.of(game()));
         when(participants.countBySessionIdAndState(5L, ParticipantState.ACTIVE)).thenReturn(6L);
+        List<SessionTeamPlayerResponse> a = List.of(player("a"), player("b"), player("c"));
+        List<SessionTeamPlayerResponse> b = List.of(player("d"), player("e"), player("novo"));
         SessionTeamSuggestionResponse draw = mock(SessionTeamSuggestionResponse.class);
-        when(draw.teamA()).thenReturn(List.of(player("a"), player("b"), player("c")));
-        when(draw.teamB()).thenReturn(List.of(player("d"), player("e"), player("novo")));
+        when(draw.teamA()).thenReturn(a);
+        when(draw.teamB()).thenReturn(b);
         when(teams.suggest(5L, "org", "RANDOM")).thenReturn(draw);
         listener.rebuild(new TeamRebuildListener.TeamsNeedRebuild(5L));
         ArgumentCaptor<ConfirmRandomSessionTeamsRequest> req = ArgumentCaptor.forClass(ConfirmRandomSessionTeamsRequest.class);
