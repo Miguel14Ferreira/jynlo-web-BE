@@ -63,4 +63,14 @@ class WhosGoingServiceTest {
         when(profiles.findUserByUsername("joao")).thenReturn(Optional.of(person(2, "joao", "João Silva", false)));
         assertThat(service.whosGoing(9L, "joao").people()).hasSize(1);
     }
+
+    @Test
+    void someoneWhoCannotOpenTheGameSeesNobody() {
+        var access = mock(com.example.desporto24.service.interfaces.SessionService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "sessionAccess", access);
+        when(access.getById(9L, "fora")).thenThrow(new org.springframework.security.access.AccessDeniedException("reservada"));
+        org.junit.jupiter.api.Assertions.assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> service.whosGoing(9L, "fora"));
+        verifyNoInteractions(participants);
+    }
 }

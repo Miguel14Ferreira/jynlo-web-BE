@@ -22,6 +22,8 @@ public class WhosGoingController {
             return service.whosGoing(id, authentication.getName());
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
+        } catch (org.springframework.security.access.AccessDeniedException e) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Não tens acesso a este jogo");
         }
     }
 }

@@ -39,8 +39,13 @@ public class WhosGoingService {
         this.blocks = blocks;
     }
 
+    /** Same access rules as opening the game (community-only, invitations, adults-only…). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.service.interfaces.SessionService sessionAccess;
+
     @Transactional(readOnly = true)
     public WhosGoing whosGoing(Long sessionId, String username) {
+        if (sessionAccess != null) sessionAccess.getById(sessionId, username); // throws when this person may not see the game
         Session session = sessions.findById(sessionId).orElseThrow(() -> new IllegalArgumentException("Jogo não encontrado"));
         Profile viewer = profiles.findUserByUsername(username).orElseThrow(() -> new IllegalArgumentException("Conta não encontrada"));
         List<SessionParticipant> active = participants.findBySessionIdAndStateOrderByJoinedAtAsc(sessionId, ParticipantState.ACTIVE);
