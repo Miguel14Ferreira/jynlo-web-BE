@@ -29,9 +29,15 @@ class ErrorLogServiceTest {
 
     @Test
     void countsAgainWhenSeenBeforeAndInsertsOtherwise() {
-        when(jdbc.update(startsWith("\n                    UPDATE"), any(), any(), anyBoolean(), anyString())).thenReturn(1);
+        when(jdbc.update(anyString(), any(Object[].class)))
+                .thenAnswer(inv -> ((String) inv.getArgument(0)).contains("UPDATE desporto24.error_report SET occurrences") ? 1 : 0);
         service.record("web", "1.0", "/menu/feed", "Boom", "", false);
         verify(jdbc, never()).update(contains("INSERT"), any(Object[].class));
+
+        when(jdbc.update(anyString(), any(Object[].class))).thenReturn(0);
+        when(jdbc.queryForObject(anyString(), eq(Long.class))).thenReturn(3L);
+        service.record("web", "1.0", "/menu/feed", "Novo", "", false);
+        verify(jdbc).update(contains("INSERT"), any(Object[].class));
     }
 
     @Test
