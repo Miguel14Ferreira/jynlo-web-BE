@@ -217,6 +217,23 @@ public class SessionNotificationService {
 
     /** In-app (and mobile push, when enabled) "new game near you" alert for one recipient. */
     @Transactional
+    public void notifySpotOpen(Session session, Profile profile, String subject, String message) {
+        if (profile == null || profile.getUsername() == null || profile.getUsername().isBlank()) return;
+        save(profile, session, NotificationType.SESSION_SPOT_OPEN, subject, message);
+    }
+
+    /** Organiser of a game that is not a community game: someone left and Jynlo is looking for a replacement. */
+    @Transactional
+    public void notifyOrganiserSearching(Session session, Profile leaver) {
+        Profile organiser = session == null ? null : session.getProfile();
+        if (organiser == null || organiser.getUsername() == null || leaver == null
+                || organiser.getUsername().equalsIgnoreCase(leaver.getUsername())) return;
+        String sport = safePublicLabel(session.getSport(), "jogo");
+        save(organiser, session, NotificationType.SESSION_PLAYER_LEFT, "@" + leaver.getUsername() + " saiu do jogo",
+                "@" + leaver.getUsername() + " saiu do jogo de " + sport + ". A Jynlo já está à procura de substituto.");
+    }
+
+    @Transactional
     public void notifyNearbySession(Session session, Profile profile, String subject, String message) {
         if (profile == null || profile.getUsername() == null || profile.getUsername().isBlank()) return;
         save(profile, session, NotificationType.NEARBY_SESSION, subject, message);

@@ -112,6 +112,8 @@ public class SessionServiceImpl implements SessionService {
     private final WaitlistPromotionService waitlistPromotionService;
     private final ReliabilityService reliabilityService;
     private final SessionNotificationService sessionNotificationService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.service.spotfill.SpotFillService spotFill;
     private final PilotEventService pilotEventService;
 
     @Autowired(required = false)
@@ -1491,10 +1493,14 @@ public class SessionServiceImpl implements SessionService {
 
         waitlistPromotionService.promoteNext(session, now);
         invalidateConfirmedTeams(sessionId);
+        // «Falta um»: if a spot is still free, Jynlo starts looking for a replacement on its own.
+        boolean searching = spotFill != null && spotFill.enabled(sessionId) && spotFill.onPlayerLeft(session);
         if (communityGame) {
             int remaining = SessionCapacity.totalConfirmed(session,
                     participantRepository.countBySessionIdAndState(sessionId, ParticipantState.ACTIVE));
             sessionNotificationService.notifyPlayerLeft(session, actor, remaining, session.getMaxParticipants());
+        } else if (searching) {
+            sessionNotificationService.notifyOrganiserSearching(session, actor);
         }
     }
 

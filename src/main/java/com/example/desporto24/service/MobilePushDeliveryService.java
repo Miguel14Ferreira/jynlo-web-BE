@@ -396,6 +396,7 @@ public class MobilePushDeliveryService {
             case "PAYMENTS_COMPLETE" -> new String[]{"Todos han pagado 🎉", "Ya está todo pagado. Abre Jynlo para ver los detalles."};
             case "TOURNAMENT_RESULT" -> new String[]{"Resultado del torneo", "Se ha registrado el resultado de uno de tus partidos."};
             case "TOURNAMENT_LEADER" -> new String[]{"Cambio en la clasificación", "Hay un nuevo líder en un torneo en el que juegas."};
+            case "SESSION_SPOT_OPEN" -> new String[]{"Falta uno", "Hay una plaza libre en un partido. El primero en entrar se la queda."};
             case "CHAT_MENTION" -> new String[]{"Te han mencionado", "Alguien te ha mencionado en un chat. Abre Jynlo para verlo."};
             case "AVAILABILITY_REQUEST" -> new String[]{"¿Quién puede?", "Alguien quiere organizar un partido. Abre Jynlo y di cuándo puedes."};
             case "AVAILABILITY_REMINDER" -> new String[]{"Todavía no has respondido", "Están esperando tu disponibilidad para un partido."};
@@ -441,6 +442,7 @@ public class MobilePushDeliveryService {
             case "PAYMENTS_COMPLETE" -> new String[]{"Everyone has paid 🎉", "Every player has paid. Open Jynlo to see the details."};
             case "TOURNAMENT_RESULT" -> new String[]{"Tournament result", "A result was recorded for one of your games."};
             case "TOURNAMENT_LEADER" -> new String[]{"Standings changed", "There is a new leader in a tournament you play in."};
+            case "SESSION_SPOT_OPEN" -> new String[]{"One player short", "A spot opened in a game. The first to join gets it."};
             case "CHAT_MENTION" -> new String[]{"You were mentioned", "Someone mentioned you in a chat. Open Jynlo to see it."};
             case "AVAILABILITY_REQUEST" -> new String[]{"Who can play?", "Someone wants to set up a game. Open Jynlo and say when you can."};
             case "AVAILABILITY_REMINDER" -> new String[]{"You haven't answered yet", "They are waiting for your availability for a game."};
@@ -485,6 +487,7 @@ public class MobilePushDeliveryService {
             case "PAYMENTS_COMPLETE" -> new String[]{"Todos pagaram 🎉", "Já está tudo pago. Abre a Jynlo para ver os detalhes."};
             case "TOURNAMENT_RESULT" -> new String[]{"Resultado do torneio", "Foi registado um resultado de um jogo teu."};
             case "TOURNAMENT_LEADER" -> new String[]{"Mudança na classificação", "Há um novo líder num torneio em que jogas."};
+            case "SESSION_SPOT_OPEN" -> new String[]{"Falta um", "Abriu um lugar num jogo. O primeiro a entrar fica com ele."};
             case "CHAT_MENTION" -> new String[]{"Mencionaram-te", "Alguém te mencionou num chat. Abre a Jynlo para veres."};
             case "AVAILABILITY_REQUEST" -> new String[]{"Quem pode?", "Alguém quer marcar um jogo. Abre a Jynlo e diz quando podes."};
             case "AVAILABILITY_REMINDER" -> new String[]{"Ainda não respondeste", "Estão à espera da tua disponibilidade para um jogo."};

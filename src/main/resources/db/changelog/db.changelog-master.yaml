@@ -686,3 +686,7 @@ databaseChangeLog:
       file: db/changelog/changes/2026-12-11-error-report.yaml
   - include:
       file: db/changelog/changes/2026-12-11-chat-mention-notification.yaml
+  - include:
+      file: db/changelog/changes/2026-12-11-spot-fill.yaml
+  - include:
+      file: db/changelog/changes/2026-12-11-spot-open-notification.yaml

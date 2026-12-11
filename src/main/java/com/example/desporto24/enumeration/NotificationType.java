@@ -62,5 +62,7 @@ public enum NotificationType {
     /** Someone asked to follow the recipient's private profile. */
     SOCIAL_FOLLOW_REQUEST,
     /** Someone wrote @username in a group, community, game or team chat the recipient belongs to. */
-    CHAT_MENTION
+    CHAT_MENTION,
+    /** A spot opened in a game near the recipient's circle: the first to join gets it. */
+    SESSION_SPOT_OPEN
 }
