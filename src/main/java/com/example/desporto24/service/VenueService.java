@@ -354,6 +354,9 @@ public class VenueService {
         venue.setSports(trimToNull(sports));
         venue.setVenueType(trimToNull(venueType));
         if (AdultVenueAccess.detect(venue.getSports(), venue.getVenueType())) venue.setAdultsOnly(true);
+        // New gyms from OpenStreetMap start hidden (nobody organises games at a gym), like the ones hidden on
+        // 11/12/2026, unless they also list a game sport. Existing venues keep the admin's choice.
+        if (existingBySource == null && gymWithoutGameSport(venue.getVenueType(), venue.getSports())) venue.setCatalogHidden(true);
         venue.setEnvironmentType(environmentType);
         venue.setIndoor(environmentType == Venue.EnvironmentType.INDOOR
                 || environmentType == Venue.EnvironmentType.BOTH);
@@ -588,5 +591,15 @@ public class VenueService {
     static String cleanImportedName(String name) {
         String cleaned = name.replaceFirst("^\\s*\\(\\d{1,4}\\)\\s*", "").strip();
         return cleaned.isEmpty() ? name.strip() : cleaned;
+    }
+
+    private static final java.util.regex.Pattern GAME_SPORT = java.util.regex.Pattern.compile(
+            "(futebol|futsal|padel|p[áa]del|t[ée]nis|basquet|voleib|andebol|badminton|squash|h[óo]quei)");
+
+    /** A gym (venue type) that lists no sport people organise games for. */
+    static boolean gymWithoutGameSport(String venueType, String sports) {
+        String type = venueType == null ? "" : venueType.strip().toLowerCase(java.util.Locale.ROOT);
+        if (!type.equals("ginásio") && !type.equals("ginasio") && !type.equals("gym")) return false;
+        return !GAME_SPORT.matcher(sports == null ? "" : sports.toLowerCase(java.util.Locale.ROOT)).find();
     }
 }

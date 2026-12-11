@@ -532,4 +532,11 @@ class VenueServiceTest {
         org.junit.jupiter.api.Assertions.assertEquals("Campo 5 de Outubro", VenueService.cleanImportedName("Campo 5 de Outubro"));
         org.junit.jupiter.api.Assertions.assertEquals("(12)", VenueService.cleanImportedName("(12)"));
     }
+
+    @org.junit.jupiter.api.Test
+    void newGymsWithoutAGameSportStartHidden() {
+        org.junit.jupiter.api.Assertions.assertTrue(VenueService.gymWithoutGameSport("Ginásio", "Fitness;Musculação"));
+        org.junit.jupiter.api.Assertions.assertFalse(VenueService.gymWithoutGameSport("Ginásio", "Futsal;Musculação"));
+        org.junit.jupiter.api.Assertions.assertFalse(VenueService.gymWithoutGameSport("Pavilhão", null));
+    }
 }
