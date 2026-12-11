@@ -114,6 +114,8 @@ public class SessionServiceImpl implements SessionService {
     private final SessionNotificationService sessionNotificationService;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.desporto24.service.spotfill.SpotFillService spotFill;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.context.ApplicationEventPublisher teamRebuildEvents;
     private final PilotEventService pilotEventService;
 
     @Autowired(required = false)
@@ -1671,6 +1673,8 @@ public class SessionServiceImpl implements SessionService {
         }
         if (changed) {
             participantRepository.saveAll(activeParticipants);
+            // The teams had been made: make them again for whoever is going now (after this change is saved).
+            if (teamRebuildEvents != null) teamRebuildEvents.publishEvent(new com.example.desporto24.service.TeamRebuildListener.TeamsNeedRebuild(sessionId));
         }
     }
 

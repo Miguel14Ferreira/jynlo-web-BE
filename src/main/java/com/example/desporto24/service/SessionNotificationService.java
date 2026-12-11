@@ -222,6 +222,18 @@ public class SessionNotificationService {
         save(profile, session, NotificationType.SESSION_SPOT_OPEN, subject, message);
     }
 
+    /** The list changed after the teams were made, and Jynlo made them again: everyone going is told. */
+    @Transactional
+    public void notifyTeamsRebuilt(Session session) {
+        if (session == null) return;
+        String sport = safePublicLabel(session.getSport(), "jogo");
+        participantRepository.findBySessionIdAndStateOrderByJoinedAtAsc(session.getId(), ParticipantState.ACTIVE).stream()
+                .map(p -> p.getProfile())
+                .filter(p -> p != null && p.getUsername() != null && !p.getUsername().isBlank())
+                .forEach(p -> save(p, session, NotificationType.SESSION_DETAILS_UPDATED, "Equipas refeitas",
+                        "A lista do jogo de " + sport + " mudou e as equipas foram refeitas automaticamente. Vê em que equipa estás."));
+    }
+
     /** Organiser of a game that is not a community game: someone left and Jynlo is looking for a replacement. */
     @Transactional
     public void notifyOrganiserSearching(Session session, Profile leaver) {
