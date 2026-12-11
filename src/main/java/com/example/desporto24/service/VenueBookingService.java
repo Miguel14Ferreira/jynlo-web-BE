@@ -81,10 +81,14 @@ public class VenueBookingService {
     /** adminSetup: a Jynlo administrator who is not a manager may still set up courts, hours and payment for the venue. */
     /** paused: the venue stopped taking new bookings for now; upcomingConfirmed: confirmed bookings still to come (managers only). */
     public record ManagementStatus(boolean manager, String claimStatus, String decisionNote, boolean acceptsBookings,
-                                   boolean adminSetup, boolean paused, int upcomingConfirmed) {
+                                   boolean adminSetup, boolean paused, int upcomingConfirmed, Long companyId) {
         public ManagementStatus(boolean manager, String claimStatus, String decisionNote, boolean acceptsBookings,
                                 boolean adminSetup) {
-            this(manager, claimStatus, decisionNote, acceptsBookings, adminSetup, false, 0);
+            this(manager, claimStatus, decisionNote, acceptsBookings, adminSetup, false, 0, null);
+        }
+        public ManagementStatus(boolean manager, String claimStatus, String decisionNote, boolean acceptsBookings,
+                                boolean adminSetup, boolean paused, int upcomingConfirmed) {
+            this(manager, claimStatus, decisionNote, acceptsBookings, adminSetup, paused, upcomingConfirmed, null);
         }
     }
     public record ClaimView(Long id, Long venueId, String venueName, String venueCity, String username,
@@ -297,7 +301,9 @@ public class VenueBookingService {
                 : claims.findFirstByVenueIdAndUsernameIgnoreCaseOrderByCreatedAtDesc(venueId, username);
         return new ManagementStatus(manager, last.map(c -> c.getStatus().name()).orElse(null),
                 last.map(VenueOwnershipClaim::getDecisionNote).orElse(null), accepts(venueId),
-                !manager && admin(username), paused(venueId), manager ? upcomingConfirmed(venueId).size() : 0);
+                !manager && admin(username), paused(venueId), manager ? upcomingConfirmed(venueId).size() : 0,
+                // Managers see whether the venue already belongs to a company (else Jynlo suggests the club profile).
+                manager && companyVenues != null ? companyVenues.findByVenueId(venueId).map(cv -> cv.getCompanyId()).orElse(null) : null);
     }
 
     @Transactional(readOnly = true)
