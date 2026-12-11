@@ -1,0 +1,32 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-11-hide-gyms
+      author: jynlo
+      dbms: postgresql
+      runInTransaction: true
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            schemaName: desporto24
+            tableName: venue
+      comment: >
+        Gyms are not where people organise games: hide them from search, the map and suggestions.
+        Kept visible when someone runs the venue on Jynlo, a game was created there, or it also lists a
+        game sport. The hidden ones are recorded so this can be undone with one statement.
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE IF NOT EXISTS desporto24.venue_gym_hidden (
+                venue_id BIGINT PRIMARY KEY,
+                hidden_at TIMESTAMPTZ NOT NULL DEFAULT now()
+              );
+              INSERT INTO desporto24.venue_gym_hidden (venue_id)
+              SELECT v.id FROM desporto24.venue v
+               WHERE lower(coalesce(v.venue_type, '')) IN ('ginásio', 'ginasio', 'gym')
+                 AND v.catalog_hidden = FALSE
+                 AND NOT EXISTS (SELECT 1 FROM desporto24.venue_manager m WHERE m.venue_id = v.id)
+                 AND NOT EXISTS (SELECT 1 FROM desporto24.session s WHERE s.venue_id = v.id)
+                 AND lower(coalesce(v.sports, '')) !~ '(futebol|futsal|padel|p[áa]del|t[ée]nis|basquet|voleib|andebol|badminton|squash|h[óo]quei)'
+              ON CONFLICT DO NOTHING;
+              UPDATE desporto24.venue SET catalog_hidden = TRUE
+               WHERE id IN (SELECT venue_id FROM desporto24.venue_gym_hidden);
