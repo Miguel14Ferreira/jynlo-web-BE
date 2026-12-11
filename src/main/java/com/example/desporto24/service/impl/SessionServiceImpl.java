@@ -528,7 +528,24 @@ public class SessionServiceImpl implements SessionService {
                                 session.getId(), ParticipantState.ACTIVE)),
                 session.getPriceAmount(),
                 session.getStatus(),
-                session.getGamePhoto());
+                session.getGamePhoto(),
+                null, null, null, null, null, null, null,
+                approxZone(session) == null ? null : approxZone(session).latitude(),
+                approxZone(session) == null ? null : approxZone(session).longitude());
+    }
+
+    /** The coarse zone of a game (same grid as the «Jogar» map), never its exact place. */
+    private com.example.desporto24.service.SessionDiscoveryLocationGrid.ApproximatePoint approxZone(Session session) {
+        Double lat = session.getLatitude(), lon = session.getLongitude();
+        if ((lat == null || lon == null) && session.getVenue() != null) {
+            lat = session.getVenue().getLatitude(); lon = session.getVenue().getLongitude();
+        }
+        if ((lat == null || lon == null) && cityCentres != null && session.getCity() != null) {
+            var centre = cityCentres.centreOf(session.getCity()).orElse(null);
+            if (centre != null) { lat = centre.latitude(); lon = centre.longitude(); }
+        }
+        if (lat == null || lon == null || !Double.isFinite(lat) || !Double.isFinite(lon)) return null;
+        return com.example.desporto24.service.SessionDiscoveryLocationGrid.approximate(lat, lon);
     }
 
     private boolean canAccessCommunitySession(Session session, Profile viewer) {

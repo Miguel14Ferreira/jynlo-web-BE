@@ -91,4 +91,18 @@ class SessionServicePublicPreviewTest {
 
         assertEquals(3, service.publicPreview(42L).participantCount());
     }
+
+    @Test
+    void publicPreviewGivesOnlyTheCoarseZoneForASmallMapNeverTheExactPlace() {
+        var session = publicSession();
+        session.setLatitude(38.7223);
+        session.setLongitude(-9.1393);
+        when(sessionRepository.findById(42L)).thenReturn(Optional.of(session));
+        var preview = service.publicPreview(42L);
+        assertNull(preview.latitude());
+        assertNull(preview.address());
+        var zone = com.example.desporto24.service.SessionDiscoveryLocationGrid.approximate(38.7223, -9.1393);
+        assertEquals(zone.latitude(), preview.approxLatitude());
+        assertEquals(zone.longitude(), preview.approxLongitude());
+    }
 }
