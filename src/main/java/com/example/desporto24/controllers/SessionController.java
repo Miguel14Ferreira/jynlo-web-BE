@@ -41,6 +41,8 @@ public class SessionController {
     private final SessionService sessionService;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.desporto24.service.SessionNotPlayedService notPlayed;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.repository.SessionRepository sessionRepository;
     private final SessionTeamSuggestionService sessionTeamSuggestionService;
     private final SessionOrganizerExclusionService exclusionService;
 
@@ -73,10 +75,18 @@ public class SessionController {
         if (authentication == null
                 || !authentication.isAuthenticated()
                 || authentication instanceof AnonymousAuthenticationToken) {
-            return sessionService.discover(criteria);
+            return withoutReviewerGames(sessionService.discover(criteria));
         }
 
         return sessionService.discover(criteria, authentication.getName());
+    }
+
+    /** Visitors without an account never see the games the store robots create to test the app. */
+    List<SessionSummaryResponse> withoutReviewerGames(List<SessionSummaryResponse> sessions) {
+        if (sessions == null || sessions.isEmpty() || sessionRepository == null) return sessions;
+        java.util.Set<Long> robots = new java.util.HashSet<>(sessionRepository.findIdsCreatedByReviewAccounts());
+        if (robots.isEmpty()) return sessions;
+        return sessions.stream().filter(s -> s.id() == null || !robots.contains(s.id())).toList();
     }
 
     /** Former signature (before the level filter), kept for direct Java callers. */

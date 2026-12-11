@@ -303,4 +303,8 @@ public interface SessionRepository extends JpaRepository<Session, Long> {
     long countAtVenueBetween(@org.springframework.data.repository.query.Param("venueId") Long venueId,
                              @org.springframework.data.repository.query.Param("from") java.util.Date from,
                              @org.springframework.data.repository.query.Param("to") java.util.Date to);
+
+    /** Games created by the store reviewers' test accounts (Google/Apple robots). */
+    @org.springframework.data.jpa.repository.Query("select s.id from Session s where s.profile.reviewAccount = true")
+    java.util.List<Long> findIdsCreatedByReviewAccounts();
 }
