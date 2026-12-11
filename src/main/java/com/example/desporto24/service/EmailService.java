@@ -15,6 +15,21 @@ public class EmailService implements EmailSender {
 
     private static final String RESEND_EMAILS_URL = "https://api.resend.com/emails";
     private static final String DEFAULT_SUBJECT = "Jynlo";
+    static final String REPLY_TO = "geral@jynlosports.com";
+
+    /** Readable text version of an HTML email: paragraphs on their own lines and links written out. */
+    static String plainText(String html) {
+        if (html == null) return "";
+        String s = html.replaceAll("(?is)<(head|style|script)[^>]*>.*?</\\1>", " ");
+        s = s.replaceAll("(?is)<a\\s[^>]*href=\"([^\"]*)\"[^>]*>(.*?)</a>", "$2: $1");
+        s = s.replaceAll("(?i)<br\\s*/?>", "\n");
+        s = s.replaceAll("(?i)</(p|h1|h2|h3|li|tr|div|table)>", "\n\n");
+        s = s.replaceAll("(?s)<[^>]+>", " ");
+        s = s.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
+                .replace("&#39;", "'").replace("&#x27;", "'").replace("&amp;", "&");
+        s = s.replaceAll("[ \\t\\x0B\\f\\r]+", " ").replaceAll(" *\n *", "\n").replaceAll("\n{3,}", "\n\n");
+        return s.strip();
+    }
 
     private final RestClient restClient = RestClient.create();
 
@@ -28,11 +43,15 @@ public class EmailService implements EmailSender {
         String apiKey = RuntimeSecrets.require("RESEND_API_KEY");
         String from = RuntimeSecrets.require("RESEND_FROM_EMAIL");
 
+        String body = currentBrand(html);
+        // A plain-text part and a reply address: strict filters (e.g. Sapo) send HTML-only mail without them to spam.
         Map<String, Object> payload = Map.of(
                 "from", senderDisplayName(from),
                 "to", new String[]{to},
+                "reply_to", REPLY_TO,
                 "subject", currentBrand(subject),
-                "html", currentBrand(html)
+                "html", body,
+                "text", plainText(body)
         );
 
         try {
