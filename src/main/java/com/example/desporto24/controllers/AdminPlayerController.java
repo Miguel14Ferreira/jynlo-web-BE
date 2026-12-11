@@ -61,7 +61,8 @@ public class AdminPlayerController {
     @GetMapping
     public PlayerSearchResponse search(
             @RequestParam(defaultValue = "") String name,
-            @RequestParam(defaultValue = "0") int page) {
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "false") boolean storeTests) {
         if (page < 0 || page > 1000) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page");
         }
@@ -70,8 +71,10 @@ public class AdminPlayerController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search is too long");
         }
         String escaped = term.replace("!", "!!").replace("%", "!%").replace("_", "!_");
-        var results = profileRepository.searchAdminPlayers(
-                escaped, PageRequest.of(page, PAGE_SIZE));
+        // Google/Apple review robots are hidden unless asked for ("Mostrar contas de teste da loja").
+        var results = storeTests
+                ? profileRepository.searchAdminPlayers(escaped, PageRequest.of(page, PAGE_SIZE))
+                : profileRepository.searchAdminPlayersWithoutStoreTests(escaped, PageRequest.of(page, PAGE_SIZE));
         var players = results.getContent().stream()
                 .map(profile -> new PlayerSummary(
                         profile.getId(), profile.getUsername(), profile.getFullName(),

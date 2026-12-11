@@ -109,6 +109,21 @@ public interface ProfileRepository extends JpaRepository<Profile, Long> {
              """)
      Slice<Profile> searchAdminPlayers(@Param("name") String name, Pageable pageable);
 
+     /** Same as {@link #searchAdminPlayers} without the app-store review/test robot accounts. */
+     @Query("""
+             SELECT p FROM Profile p
+             WHERE (p.email IS NULL OR LOWER(p.email) NOT LIKE '%@deleted.invalid')
+               AND p.reviewAccount = false
+               AND (
+                    LOWER(COALESCE(p.username, '')) LIKE CONCAT('%', :name, '%') ESCAPE '!'
+                    OR LOWER(COALESCE(p.fullName, '')) LIKE CONCAT('%', :name, '%') ESCAPE '!'
+                    OR LOWER(COALESCE(p.nickname, '')) LIKE CONCAT('%', :name, '%') ESCAPE '!'
+                    OR LOWER(COALESCE(p.email, '')) LIKE CONCAT('%', :name, '%') ESCAPE '!'
+               )
+             ORDER BY p.joinDate DESC NULLS LAST, p.id DESC
+             """)
+     Slice<Profile> searchAdminPlayersWithoutStoreTests(@Param("name") String name, Pageable pageable);
+
      @Query("SELECT p FROM Profile p WHERE LOWER(p.username) <> LOWER(:username) AND p.enabled = true ORDER BY p.id DESC")
      List<Profile> discoverProfiles(@Param("username") String username, Pageable pageable);
     /** Newest accounts first, for the administration list of recent sign-ups. */

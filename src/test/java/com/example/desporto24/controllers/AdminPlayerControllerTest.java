@@ -23,21 +23,21 @@ class AdminPlayerControllerTest {
         player.setId(8L);
         player.setUsername("jogador");
         player.setEmail("jogador@example.com");
-        when(repository.searchAdminPlayers("", PageRequest.of(0, 10)))
+        when(repository.searchAdminPlayersWithoutStoreTests("", PageRequest.of(0, 10)))
                 .thenReturn(new org.springframework.data.domain.SliceImpl<>(
                         List.of(player), PageRequest.of(0, 10), false));
-        var result = controller.search("  ", 0);
+        var result = controller.search("  ", 0, false);
         assertEquals(1, result.players().size());
         assertEquals("jogador", result.players().get(0).username());
         assertEquals("jogador@example.com", result.players().get(0).email());
         assertFalse(result.hasMore());
-        verify(repository).searchAdminPlayers("", PageRequest.of(0, 10));
+        verify(repository).searchAdminPlayersWithoutStoreTests("", PageRequest.of(0, 10));
     }
 
     @Test
     void excessivePaginationIsRejectedBeforeDatabaseAccess() {
         var ex = assertThrows(org.springframework.web.server.ResponseStatusException.class,
-                () -> controller.search("", 1001));
+                () -> controller.search("", 1001, false));
         assertEquals(400, ex.getStatusCode().value());
         verifyNoInteractions(repository);
     }
@@ -50,10 +50,10 @@ class AdminPlayerControllerTest {
         profile.setRole("ROLE_USER");
         profile.setEnabled(true);
         profile.setNotLocked(false);
-        when(repository.searchAdminPlayers("a!%!_!!", PageRequest.of(0, 10)))
+        when(repository.searchAdminPlayersWithoutStoreTests("a!%!_!!", PageRequest.of(0, 10)))
                 .thenReturn(new org.springframework.data.domain.SliceImpl<>(
                         java.util.Collections.nCopies(10, profile), PageRequest.of(0, 10), true));
-        var response = controller.search(" A%_! ", 0);
+        var response = controller.search(" A%_! ", 0, false);
         assertEquals(10, response.players().size());
         assertTrue(response.hasMore());
         assertEquals("ana", response.players().get(0).username());
@@ -111,7 +111,7 @@ class AdminPlayerControllerTest {
     @Test
     void rejectsNegativePages() {
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
-                () -> controller.search("ana", -1));
+                () -> controller.search("ana", -1, false));
         verifyNoInteractions(repository);
     }
 }
