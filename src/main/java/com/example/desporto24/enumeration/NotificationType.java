@@ -60,5 +60,7 @@ public enum NotificationType {
     /** A private profile accepted the recipient's request to follow. */
     SOCIAL_FOLLOW_REQUEST_ACCEPTED,
     /** Someone asked to follow the recipient's private profile. */
-    SOCIAL_FOLLOW_REQUEST
+    SOCIAL_FOLLOW_REQUEST,
+    /** Someone wrote @username in a group, community, game or team chat the recipient belongs to. */
+    CHAT_MENTION
 }

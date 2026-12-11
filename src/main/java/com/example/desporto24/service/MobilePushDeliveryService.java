@@ -396,6 +396,7 @@ public class MobilePushDeliveryService {
             case "PAYMENTS_COMPLETE" -> new String[]{"Todos han pagado 🎉", "Ya está todo pagado. Abre Jynlo para ver los detalles."};
             case "TOURNAMENT_RESULT" -> new String[]{"Resultado del torneo", "Se ha registrado el resultado de uno de tus partidos."};
             case "TOURNAMENT_LEADER" -> new String[]{"Cambio en la clasificación", "Hay un nuevo líder en un torneo en el que juegas."};
+            case "CHAT_MENTION" -> new String[]{"Te han mencionado", "Alguien te ha mencionado en un chat. Abre Jynlo para verlo."};
             case "AVAILABILITY_REQUEST" -> new String[]{"¿Quién puede?", "Alguien quiere organizar un partido. Abre Jynlo y di cuándo puedes."};
             case "AVAILABILITY_REMINDER" -> new String[]{"Todavía no has respondido", "Están esperando tu disponibilidad para un partido."};
             case "COMMUNITY_SESSION_CREATED" -> new String[]{"Nuevo partido en la comunidad", "Hay un nuevo partido en una de tus comunidades. Abre Jynlo para inscribirte."};
@@ -440,6 +441,7 @@ public class MobilePushDeliveryService {
             case "PAYMENTS_COMPLETE" -> new String[]{"Everyone has paid 🎉", "Every player has paid. Open Jynlo to see the details."};
             case "TOURNAMENT_RESULT" -> new String[]{"Tournament result", "A result was recorded for one of your games."};
             case "TOURNAMENT_LEADER" -> new String[]{"Standings changed", "There is a new leader in a tournament you play in."};
+            case "CHAT_MENTION" -> new String[]{"You were mentioned", "Someone mentioned you in a chat. Open Jynlo to see it."};
             case "AVAILABILITY_REQUEST" -> new String[]{"Who can play?", "Someone wants to set up a game. Open Jynlo and say when you can."};
             case "AVAILABILITY_REMINDER" -> new String[]{"You haven't answered yet", "They are waiting for your availability for a game."};
             case "COMMUNITY_SESSION_CREATED" -> new String[]{"New community game", "There is a new game in one of your communities. Open Jynlo to sign up."};
@@ -483,6 +485,7 @@ public class MobilePushDeliveryService {
             case "PAYMENTS_COMPLETE" -> new String[]{"Todos pagaram 🎉", "Já está tudo pago. Abre a Jynlo para ver os detalhes."};
             case "TOURNAMENT_RESULT" -> new String[]{"Resultado do torneio", "Foi registado um resultado de um jogo teu."};
             case "TOURNAMENT_LEADER" -> new String[]{"Mudança na classificação", "Há um novo líder num torneio em que jogas."};
+            case "CHAT_MENTION" -> new String[]{"Mencionaram-te", "Alguém te mencionou num chat. Abre a Jynlo para veres."};
             case "AVAILABILITY_REQUEST" -> new String[]{"Quem pode?", "Alguém quer marcar um jogo. Abre a Jynlo e diz quando podes."};
             case "AVAILABILITY_REMINDER" -> new String[]{"Ainda não respondeste", "Estão à espera da tua disponibilidade para um jogo."};
             case "COMMUNITY_SESSION_CREATED" -> new String[]{"Novo jogo na comunidade", "Há um novo jogo numa comunidade tua. Abre a Jynlo para te inscreveres."};

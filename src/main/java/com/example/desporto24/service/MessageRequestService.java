@@ -28,7 +28,10 @@ import java.util.Set;
 public class MessageRequestService {
     public enum Policy { EVERYONE, FOLLOWING, COMMUNITIES }
     public enum Mode { DIRECT, REQUEST, PENDING, RECEIVED, NOT_ALLOWED }
-    public record Availability(Mode mode, String reason) {}
+    /** displayName/photoUrl: so the first-message screen shows who it is (name, then @username), not just the username. */
+    public record Availability(Mode mode, String reason, String displayName, String photoUrl) {
+        public Availability(Mode mode, String reason) { this(mode, reason, null, null); }
+    }
     public record IncomingRequest(Long id, String username, String fullName, String profilePicUrl, String text, Instant createdAt) {}
     /** Someone this account can chat with because a message request between them was accepted. */
     public record AcceptedPeer(String username, String fullName, String nickname, String profilePicUrl, boolean friend) {}
@@ -120,6 +123,14 @@ public class MessageRequestService {
     }
 
     public Availability availability(String actor, String target) {
+        Profile other = profile(target);
+        Availability a = availabilityMode(actor, target);
+        if ("BLOCKED".equals(a.reason())) return a;
+        String name = other.getFullName() == null || other.getFullName().isBlank() ? null : other.getFullName().strip();
+        return new Availability(a.mode(), a.reason(), name, other.getProfilePicUrl());
+    }
+
+    private Availability availabilityMode(String actor, String target) {
         Profile me = profile(actor), other = profile(target);
         if (me.getId().equals(other.getId())) return new Availability(Mode.NOT_ALLOWED, "SELF");
         try { blocks.ensureInteractionAllowed(me, other); }

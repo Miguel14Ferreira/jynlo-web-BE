@@ -28,6 +28,8 @@ public class PrivateGroupNotificationListener {
     private final NotificationPreferencesService preferences;
     private final ConversationNotificationMuteService mutes;
     private final ApplicationEventPublisher events;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ChatMentionNotifier mentions;
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -38,6 +40,7 @@ public class PrivateGroupNotificationListener {
         String title = groups.findById(event.groupId()).map(com.example.desporto24.model.PrivateGroup::getTitle).orElse(null);
         if (title == null) return;
         String preview = ChatMessagePreview.forText(event.message().text());
+        if (mentions != null) mentions.notifyMentions(sender, event.message().text(), event.usernames(), "private", event.groupId(), title);
         for (String member : event.usernames()) {
             if (member == null || member.equalsIgnoreCase(sender)) continue;
             try {

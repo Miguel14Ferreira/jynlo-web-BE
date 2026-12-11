@@ -39,6 +39,8 @@ public class TeamChatNotificationListener {
     private final NotificationPreferencesService preferences;
     private final ConversationNotificationMuteService mutes;
     private final ApplicationEventPublisher events;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ChatMentionNotifier mentions;
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -48,7 +50,9 @@ public class TeamChatNotificationListener {
         if (team == null || !team.isChatEnabled()) return;
         String name = team.getName() == null || team.getName().isBlank() ? "equipa" : team.getName().strip();
         String preview = ChatMessagePreview.forText(event.text());
-        for (String member : recipients(team).values()) {
+        var everyone = recipients(team).values();
+        if (mentions != null) mentions.notifyMentions(event.sender(), event.text(), everyone, "team", team.getId(), name);
+        for (String member : everyone) {
             if (member.equalsIgnoreCase(event.sender())) continue;
             try {
                 notify(member, event.sender(), team.getId(), name, preview);

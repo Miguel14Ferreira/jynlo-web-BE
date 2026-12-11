@@ -684,3 +684,5 @@ databaseChangeLog:
       file: db/changelog/changes/2026-12-11-claim-company.yaml
   - include:
       file: db/changelog/changes/2026-12-11-error-report.yaml
+  - include:
+      file: db/changelog/changes/2026-12-11-chat-mention-notification.yaml

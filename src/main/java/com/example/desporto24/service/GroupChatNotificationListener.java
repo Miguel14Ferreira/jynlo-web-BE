@@ -38,6 +38,8 @@ public class GroupChatNotificationListener {
     private final NotificationPreferencesService preferences;
     private final ConversationNotificationMuteService mutes;
     private final ApplicationEventPublisher events;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ChatMentionNotifier mentions;
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -55,6 +57,8 @@ public class GroupChatNotificationListener {
             try { notify(member, "session", m.sessionId(), title, preview); }
             catch (RuntimeException ignored) { /* one member must never block the others */ }
         }
+        if (mentions != null) mentions.notifyMentions(m.senderUsername(), m.body(), event.recipients(), "session", m.sessionId(),
+                "o jogo" + (session.getSport() == null ? "" : " de " + session.getSport()));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -77,6 +81,8 @@ public class GroupChatNotificationListener {
             try { notify(member, "community", m.communityId(), "Novas mensagens em " + name, preview); }
             catch (RuntimeException ignored) { }
         }
+        if (mentions != null) mentions.notifyMentions(m.username(), m.body(),
+                event.recipients().stream().filter(x -> x != null && current.contains(x)).toList(), "community", m.communityId(), name);
     }
 
     /** Reading a game or community chat clears its alert. */
