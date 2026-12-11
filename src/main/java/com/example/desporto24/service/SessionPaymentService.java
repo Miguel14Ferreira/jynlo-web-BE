@@ -519,7 +519,7 @@ public class SessionPaymentService {
         for (SessionParticipant p : participants.findByProfileIdAndStateOrderByJoinedAtAsc(
                 me.getId(), com.example.desporto24.enumeration.ParticipantState.ACTIVE)) {
             Session s = p.getSession();
-            if (s == null || s.getGameDate() == null || isOrganiser(s, me)) continue;
+            if (s == null || s.getGameDate() == null || isOrganiser(s, me) || !played(p)) continue;
             if (s.getStatus() == com.example.desporto24.enumeration.SessionStatus.CANCELLED) continue;
             if (s.getPriceAmount() == null || s.getPriceAmount().signum() <= 0) continue;
             Instant start = s.getGameDate().toInstant();
@@ -595,8 +595,17 @@ public class SessionPaymentService {
                 com.example.desporto24.model.session.SessionGuestRequest.State.APPROVED);
     }
 
+    /** Only players who played pay: the waiting list is never here, and the organiser's «faltou» removes a player. */
     private List<SessionParticipant> active(Long sessionId) {
-        return participants.findBySessionIdAndStateOrderByJoinedAtAsc(sessionId, ParticipantState.ACTIVE);
+        return participants.findBySessionIdAndStateOrderByJoinedAtAsc(sessionId, ParticipantState.ACTIVE)
+                .stream().filter(SessionPaymentService::played).toList();
+    }
+
+    /** Marked as absent (or cancelled too late) by the organiser: did not play, so does not pay. */
+    public static boolean played(SessionParticipant p) {
+        var a = p == null ? null : p.getAttendanceStatus();
+        return a != com.example.desporto24.enumeration.AttendanceStatus.NO_SHOW
+                && a != com.example.desporto24.enumeration.AttendanceStatus.LATE_CANCELLED;
     }
 
     private void save(SessionParticipantPayment row) {

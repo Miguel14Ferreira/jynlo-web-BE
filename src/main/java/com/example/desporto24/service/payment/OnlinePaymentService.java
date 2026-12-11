@@ -130,6 +130,9 @@ public class OnlinePaymentService {
         SessionParticipant mine = participants
                 .findBySessionIdAndProfileIdAndState(sessionId, actor.getId(), ParticipantState.ACTIVE)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Só os jogadores inscritos podem pagar."));
+        if (!SessionPaymentService.played(mine)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ficaste marcado como ausente neste jogo: não tens nada a pagar.");
+        }
         if (participantPayments.findById(mine.getId()).map(SessionParticipantPayment::getConfirmedAt).orElse(null) != null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Já pagaste este jogo.");
         }

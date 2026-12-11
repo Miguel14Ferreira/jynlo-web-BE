@@ -358,4 +358,20 @@ class SessionPaymentServiceTest {
         assertNull(undo.players().stream().filter(p -> p.username().equals("bea")).findFirst().orElseThrow().confirmedAt());
         assertThrows(ResponseStatusException.class, () -> service.confirmMany(7L, "rui", null, true));
     }
+
+    @Test
+    void playersMarkedAbsentDoNotPayNorGetReminded() {
+        var notifications = mock(com.example.desporto24.repository.NotificationsRepository.class);
+        when(notifications.save(any())).thenAnswer(x -> x.getArgument(0));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "notifications", notifications);
+        participants.findBySessionIdAndStateOrderByJoinedAtAsc(7L, ParticipantState.ACTIVE).stream()
+                .filter(p -> p.getProfile().getUsername().equals("bea")).findFirst().orElseThrow()
+                .setAttendanceStatus(com.example.desporto24.enumeration.AttendanceStatus.NO_SHOW);
+        service.setMethod(7L, "ana", "MBWAY", "912345678");
+        service.remindUnpaid(7L, "ana");
+        var captor = org.mockito.ArgumentCaptor.forClass(com.example.desporto24.register.Notifications.Notifications.class);
+        verify(notifications, times(1)).save(captor.capture());
+        assertEquals("rui", captor.getValue().getUsername(), "only who played is asked to pay");
+        assertFalse(SessionPaymentService.played(participants.findBySessionIdAndStateOrderByJoinedAtAsc(7L, ParticipantState.ACTIVE).get(2)));
+    }
 }
