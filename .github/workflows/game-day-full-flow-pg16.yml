@@ -1,0 +1,58 @@
+name: Game day full flow - real JWT, HTTP, isolated PostgreSQL 16
+# Opt-in, scoped QA. Never uses production accounts, database or Resend.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: game-day-pg16-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  game-day:
+    name: Real JWT + HTTP, fictional users and disposable PostgreSQL 16
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: game_day_qa
+          POSTGRES_USER: qa
+          POSTGRES_PASSWORD: local_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U qa -d game_day_qa"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CI: true
+      JYNLO_TEST_PG_JDBC_URL: jdbc:postgresql://127.0.0.1:5432/game_day_qa
+      JYNLO_TEST_PG_USERNAME: qa
+      JYNLO_TEST_PG_PASSWORD: local_only
+      UI_APP_URL: http://127.0.0.1:4200
+      VERIFY_EMAIL_HOST: http://127.0.0.1:8080
+      AES_ENCRYPTION_KEY: ciKey1
+      JWT_SECRET: isolated_jynlo_game_day_jwt_contract_key_2026
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: 5432
+      POSTGRES_DATABASE: game_day_qa
+      POSTGRES_USERNAME: qa
+      POSTGRES_PASSWORD: local_only
+      POSTGRES_SCHEMA: desporto24
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Create isolated PostgreSQL schema
+        env:
+          PGPASSWORD: local_only
+        run: psql -h 127.0.0.1 -U qa -d game_day_qa -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA desporto24 AUTHORIZATION qa'
+      - name: Create game, join, waitlist, teams, result and payments
+        run: bash ./mvnw -B -ntp -Dtest=GameDayFullFlowAuthenticatedPgIT test
