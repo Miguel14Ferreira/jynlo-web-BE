@@ -142,6 +142,14 @@ class GameDayFullFlowAuthenticatedPgIT {
         create.put("organiserPlays", true);
         create.put("privateGame", false);
         create.put("confirmActivateRankings", false);
+        // A request missing required fields is the caller's mistake: 400 with a reason, never a 500.
+        Map<String, Object> incomplete = new HashMap<>(create);
+        incomplete.remove("privateGame");
+        assertEquals("Faltam dados ou há dados inválidos no pedido.",
+                api("POST", "/api/sessions", "pio_org", incomplete, 400).path("message").asText());
+        Map<String, Object> tooSmall = new HashMap<>(create);
+        tooSmall.put("maxParticipants", 1);
+        api("POST", "/api/sessions", "pio_org", tooSmall, 400);
         JsonNode game = api("POST", "/api/sessions", "pio_org", create, 201);
         long id = game.path("id").asLong();
         assertTrue(id > 0);

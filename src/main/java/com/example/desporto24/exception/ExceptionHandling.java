@@ -180,6 +180,30 @@ public class ExceptionHandling {
      * person that reason (400/409) instead of a generic HTTP 500; technical
      * messages are never exposed.
      */
+    static final String INVALID_REQUEST_DATA = "Faltam dados ou há dados inválidos no pedido.";
+
+    /** Missing or malformed JSON (e.g. a required true/false left out): the caller's mistake, not ours. */
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<HttpResponse> unreadableBody() {
+        return createHttpResponse(BAD_REQUEST, INVALID_REQUEST_DATA);
+    }
+
+    /** @Valid failures: show the rule's own Portuguese message when it is one, never field internals. */
+    @ExceptionHandler(org.springframework.web.bind.MethodArgumentNotValidException.class)
+    public ResponseEntity<HttpResponse> invalidBody(org.springframework.web.bind.MethodArgumentNotValidException exception) {
+        return createHttpResponse(BAD_REQUEST, validationMessage(exception.getBindingResult().getAllErrors().stream()
+                .map(org.springframework.context.support.DefaultMessageSourceResolvable::getDefaultMessage).toList()));
+    }
+
+    static String validationMessage(java.util.List<String> messages) {
+        for (String m : messages) {
+            String shown = userFacing(m, null);
+            // Bean Validation defaults are English ("must not be null"): only our Portuguese rules are shown.
+            if (shown != null && !shown.matches("(?i).*\\b(must|should|size|null|blank|empty|greater|less)\\b.*")) return shown;
+        }
+        return INVALID_REQUEST_DATA;
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<HttpResponse> illegalArgument(IllegalArgumentException exception) {
         log.warn("Rejected request: {}", exception.toString());
