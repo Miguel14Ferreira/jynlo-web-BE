@@ -23,8 +23,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
-import org.springframework.core.task.SyncTaskExecutor;
-import org.springframework.core.task.TaskExecutor;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -64,8 +62,6 @@ import static org.mockito.Mockito.mock;
 class GameDayFullFlowAuthenticatedPgIT {
     @TestConfiguration
     static class Isolated {
-        @Bean(name = "applicationTaskExecutor") @Primary
-        TaskExecutor fixtureExecutor() { return new SyncTaskExecutor(); }
         @Bean(name = "fixtureOptionalEmailSender") @Primary
         EmailSender fixtureOptionalEmailSender() { return mock(EmailSender.class); }
     }
