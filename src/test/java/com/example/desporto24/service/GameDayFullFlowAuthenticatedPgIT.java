@@ -140,6 +140,8 @@ class GameDayFullFlowAuthenticatedPgIT {
         create.put("priceAmount", 20);
         create.put("communityId", community);
         create.put("organiserPlays", true);
+        create.put("privateGame", false);
+        create.put("confirmActivateRankings", false);
         JsonNode game = api("POST", "/api/sessions", "pio_org", create, 201);
         long id = game.path("id").asLong();
         assertTrue(id > 0);
