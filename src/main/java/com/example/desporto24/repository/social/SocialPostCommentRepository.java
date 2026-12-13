@@ -29,4 +29,9 @@ public interface SocialPostCommentRepository extends JpaRepository<SocialPostCom
     List<Object[]> countByPostIds(@Param("postIds") Set<Long> postIds);
 
     long deleteByAuthorId(Long authorId);
+
+    /** A deleted account's name must not stay visible as «@name» in other people's replies. */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("update SocialPostComment c set c.replyToUsername = null where lower(c.replyToUsername) = lower(:username)")
+    int clearReplyTo(@Param("username") String username);
 }

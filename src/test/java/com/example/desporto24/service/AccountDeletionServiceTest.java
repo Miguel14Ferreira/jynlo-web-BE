@@ -128,6 +128,7 @@ class AccountDeletionServiceTest {
         verify(mfaVerificationRepository)
                 .deleteByPerfil("miguel");
         verify(notificationPreferencesRepository).deleteById("miguel");
+        verify(socialPostCommentRepository).clearReplyTo("miguel");
         verify(profileRepository).saveAndFlush(profile);
         verify(profileRepository, never()).delete(any(Profile.class));
     }

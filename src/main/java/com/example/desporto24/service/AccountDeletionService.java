@@ -165,6 +165,7 @@ public class AccountDeletionService {
             socialPostCommentRepository.deleteByPostId(post.getId());
         }
         socialPostCommentRepository.deleteByAuthorId(profileId);
+        socialPostCommentRepository.clearReplyTo(originalUsername);
         socialPostLikeRepository.deleteByProfileId(profileId);
         socialPostRepository.deleteAll(ownPosts);
 
