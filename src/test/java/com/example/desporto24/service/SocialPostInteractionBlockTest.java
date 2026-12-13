@@ -221,7 +221,7 @@ class SocialPostInteractionBlockTest {
         when(profiles.findUserByUsernameIgnoreCase("viewer")).thenReturn(Optional.of(viewer));
         when(comments.findById(101L)).thenReturn(Optional.of(reply));
         when(comments.save(any(SocialPostComment.class))).thenAnswer(a -> a.getArgument(0));
-        lenient().when(preferences.allowsInApp(anyString(), any())).thenReturn(true);
+        lenient().when(preferences.allowsInApp(anyString(), any(com.example.desporto24.enumeration.NotificationType.class))).thenReturn(true);
 
         var saved = service.comment(51L, "viewer", new CreateSocialCommentRequest("Concordo", 101L));
 
