@@ -19,6 +19,8 @@ public interface SocialPostCommentRepository extends JpaRepository<SocialPostCom
             """)
     List<SocialPostComment> findByPostIdOrderByCreatedAtAsc(@Param("postId") Long postId);
 
+    List<SocialPostComment> findByParentCommentId(Long parentCommentId);
+
     long countByPostId(Long postId);
 
     long deleteByPostId(Long postId);

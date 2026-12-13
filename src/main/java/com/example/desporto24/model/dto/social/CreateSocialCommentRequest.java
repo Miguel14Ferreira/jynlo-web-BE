@@ -6,6 +6,9 @@ import jakarta.validation.constraints.Size;
 public record CreateSocialCommentRequest(
         @NotBlank
         @Size(max = 500)
-        String content
+        String content,
+        /** Optional: the comment being answered. */
+        Long parentId
 ) {
+    public CreateSocialCommentRequest(String content) { this(content, null); }
 }

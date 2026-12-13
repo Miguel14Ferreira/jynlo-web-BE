@@ -141,16 +141,25 @@ public class SocialPostInteractionService {
         userBlockService.ensureInteractionAllowed(actor, post.getAuthor());
         requireVisiblePost(actor,post);
 
+        // Replies: always attached to the thread's top-level comment, so threads stay one level deep.
+        SocialPostComment answered = request.parentId() == null ? null : commentForPost(postId, request.parentId());
+        if (answered != null) userBlockService.ensureInteractionAllowed(actor, answered.getAuthor());
+        Long threadId = answered == null ? null
+                : (answered.getParentCommentId() != null ? answered.getParentCommentId() : answered.getId());
+
         SocialPostComment comment = commentRepository.save(
                 SocialPostComment.builder()
                         .post(post)
                         .author(actor)
                         .content(request.content().trim())
                         .createdAt(Instant.now())
+                        .parentCommentId(threadId)
+                        .replyToUsername(answered == null ? null : answered.getAuthor().getUsername())
                         .build()
         );
 
         notifySocialAction(post, actor, NotificationType.SOCIAL_POST_COMMENTED);
+        if (answered != null) notifyReply(post, actor, answered.getAuthor());
         signalFeedAfterCommit();
         return toResponse(comment, 0, false);
     }
@@ -228,6 +237,26 @@ public class SocialPostInteractionService {
         return hidden;
     }
 
+    /** «X respondeu ao teu comentário», unless it is your own comment or you already got «comentou a tua publicação». */
+    private void notifyReply(SocialPost post, Profile actor, Profile recipient) {
+        if (recipient.getId().equals(actor.getId()) || recipient.getId().equals(post.getAuthor().getId())) return;
+        if (userBlockService.isBlockedBetween(actor, recipient)) return;
+        if (!notificationPreferencesService.allowsInApp(recipient.getUsername(), NotificationType.SOCIAL_POST_COMMENTED)) return;
+        Notifications notification = new Notifications();
+        notification.setUsername(recipient.getUsername());
+        notification.setRelatedUsername(actor.getUsername());
+        notification.setPostId(post.getId());
+        notification.setSubject("Nova resposta");
+        notification.setMessage(actor.getUsername() + " respondeu ao teu comentário.");
+        notification.setGreeting("");
+        notification.setSignature("");
+        notification.setCreatedAt(Instant.now().toString());
+        notification.setType(NotificationType.SOCIAL_POST_COMMENTED);
+        notification.setRead(false);
+        if (post.getSession() != null) notification.setSessionId(post.getSession().getId());
+        notificationsRepository.save(notification);
+    }
+
     private void notifySocialAction(SocialPost post, Profile actor, NotificationType type) {
         Profile recipient = post.getAuthor();
         if (recipient.getId().equals(actor.getId())) return;
@@ -298,6 +327,13 @@ public class SocialPostInteractionService {
             throw new AccessDeniedException("Só podes apagar os teus comentários");
         }
 
+        // Deleting a comment takes its replies with it (they would answer nothing).
+        if (comment.getParentCommentId() == null) {
+            for (SocialPostComment reply : commentRepository.findByParentCommentId(commentId)) {
+                commentLikes.deleteByCommentId(reply.getId());
+                commentRepository.delete(reply);
+            }
+        }
         commentLikes.deleteByCommentId(commentId);
         commentRepository.delete(comment);
         signalFeedAfterCommit();
@@ -337,7 +373,9 @@ public class SocialPostInteractionService {
                 comment.getCreatedAt(),
                 comment.getEditedAt(),
                 likeCount,
-                likedByMe
+                likedByMe,
+                comment.getParentCommentId(),
+                comment.getReplyToUsername()
         );
     }
 

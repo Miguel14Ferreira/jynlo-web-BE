@@ -211,4 +211,39 @@ class SocialPostInteractionBlockTest {
             org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
         }
     }
+
+    @Test
+    void replyingToAReplyStaysInTheSameThreadAndTellsWhoWasAnswered() {
+        Profile third = new Profile(); third.setId(33L); third.setUsername("third");
+        SocialPostComment reply = SocialPostComment.builder().id(101L).post(post).author(third)
+                .content("Boa!").createdAt(Instant.now()).parentCommentId(100L).replyToUsername("author").build();
+        when(posts.findById(51L)).thenReturn(Optional.of(post));
+        when(profiles.findUserByUsernameIgnoreCase("viewer")).thenReturn(Optional.of(viewer));
+        when(comments.findById(101L)).thenReturn(Optional.of(reply));
+        when(comments.save(any(SocialPostComment.class))).thenAnswer(a -> a.getArgument(0));
+        lenient().when(preferences.allowsInApp(anyString(), any())).thenReturn(true);
+
+        var saved = service.comment(51L, "viewer", new CreateSocialCommentRequest("Concordo", 101L));
+
+        assertEquals(100L, saved.parentId(), "a reply to a reply joins the top-level thread");
+        assertEquals("third", saved.replyToUsername());
+        verify(notifications).save(argThat(n -> "third".equals(n.getUsername())
+                && n.getMessage().contains("respondeu ao teu comentário")));
+    }
+
+    @Test
+    void deletingATopLevelCommentAlsoDeletesItsReplies() {
+        SocialPostComment top = SocialPostComment.builder().id(100L).post(post).author(viewer)
+                .content("Top").createdAt(Instant.now()).build();
+        SocialPostComment child = SocialPostComment.builder().id(102L).post(post).author(author)
+                .content("Resposta").createdAt(Instant.now()).parentCommentId(100L).build();
+        when(profiles.findUserByUsernameIgnoreCase("viewer")).thenReturn(Optional.of(viewer));
+        when(comments.findById(100L)).thenReturn(Optional.of(top));
+        when(comments.findByParentCommentId(100L)).thenReturn(java.util.List.of(child));
+
+        service.deleteComment(51L, 100L, "viewer");
+
+        verify(comments).delete(child);
+        verify(comments).delete(top);
+    }
 }

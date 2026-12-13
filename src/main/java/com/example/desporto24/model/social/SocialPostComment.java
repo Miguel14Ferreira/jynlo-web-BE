@@ -34,4 +34,12 @@ public class SocialPostComment {
     private Instant createdAt;
     @Column(name = "edited_at")
     private Instant editedAt;
+
+    /** A reply points at the top-level comment of its thread (one level, like Instagram). Null = top-level. */
+    @Column(name = "parent_comment_id")
+    private Long parentCommentId;
+
+    /** Who this reply answers (shown as «@name»); null for top-level comments. */
+    @Column(name = "reply_to_username", length = 100)
+    private String replyToUsername;
 }

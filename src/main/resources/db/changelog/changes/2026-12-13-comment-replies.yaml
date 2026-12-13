@@ -1,0 +1,17 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-13-comment-replies
+      author: jynlo
+      dbms: postgresql
+      runInTransaction: true
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            schemaName: desporto24
+            tableName: social_post_comment
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE desporto24.social_post_comment ADD COLUMN IF NOT EXISTS parent_comment_id BIGINT;
+              ALTER TABLE desporto24.social_post_comment ADD COLUMN IF NOT EXISTS reply_to_username VARCHAR(100);
+              CREATE INDEX IF NOT EXISTS ix_social_post_comment_parent ON desporto24.social_post_comment (parent_comment_id);
