@@ -33,6 +33,12 @@ import java.util.*;
 public class ProfileGamesService {
     static final int MAX_PLAYED = 50;
     static final int MAX_UPCOMING = 20;
+    /** «Recinto de Teste Jynlo (não reservar)»: games there are tests and never count on a profile. */
+    static final Set<Long> TEST_VENUE_IDS = Set.of(7104L);
+
+    static boolean isTestGame(Session s) {
+        return s.getVenue() != null && s.getVenue().getId() != null && TEST_VENUE_IDS.contains(s.getVenue().getId());
+    }
 
     private final ProfileRepository profiles;
     private final SessionParticipantRepository participants;
@@ -61,6 +67,7 @@ public class ProfileGamesService {
                 .filter(Objects::nonNull)
                 .filter(s -> s.getGameDate() != null && s.getGameDate().toInstant().isAfter(now))
                 .filter(s -> s.getStatus() != SessionStatus.CANCELLED && !Boolean.FALSE.equals(s.getEnabled()))
+                .filter(s -> !isTestGame(s))
                 .filter(s -> own || visibleTo(s, viewer))
                 .sorted(Comparator.comparing(Session::getGameDate))
                 .limit(MAX_UPCOMING)
@@ -86,6 +93,7 @@ public class ProfileGamesService {
             Session s = p.getSession();
             if (s == null || s.getGameDate() == null || !s.getGameDate().toInstant().isBefore(now)) return;
             if (s.getStatus() == SessionStatus.CANCELLED || Boolean.FALSE.equals(s.getEnabled())) return;
+            if (isTestGame(s)) return;
             AttendanceStatus a = p.getAttendanceStatus();
             if (a == AttendanceStatus.NO_SHOW || a == AttendanceStatus.LATE_CANCELLED) return;
             byId.putIfAbsent(s.getId(), s);

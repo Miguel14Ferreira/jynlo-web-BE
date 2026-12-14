@@ -127,4 +127,17 @@ class ProfileGamesServiceTest {
         assertTrue(hidden.upcoming().isEmpty());
         assertEquals(1, service.games("miguel", "miguel").upcoming().size(), "you still see your own games");
     }
+
+    @Test
+    void gamesAtTheTestVenueNeverCountOnAProfile() {
+        Session real = session(40L, false, Instant.now().minusSeconds(86400));
+        Session test = session(41L, false, Instant.now().minusSeconds(86400));
+        com.example.desporto24.model.venue.Venue testVenue = new com.example.desporto24.model.venue.Venue();
+        testVenue.setId(7104L);
+        test.setVenue(testVenue);
+        when(participants.findByProfileIdAndAttendanceStatusOrderByAttendanceRecordedAtDesc(1L, AttendanceStatus.ATTENDED))
+                .thenReturn(List.of(part(real, miguel), part(test, miguel)));
+        var played = service.games("miguel", "miguel").played();
+        assertEquals(List.of(40L), played.stream().map(ProfileGamesService.GameRow::sessionId).toList());
+    }
 }
