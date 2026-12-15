@@ -665,7 +665,7 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         emailService.send(profileDTO.getEmail(),
                 TransactionalEmailTemplate.subject(language, new TransactionalEmailTemplate.Text(
                         "Recupera a tua palavra-passe", "Reset your password", "Recupera tu contraseña")),
-                buildResetPasswordEmail(profileDTO.getUsername(), link, language));
+                buildResetPasswordEmail(profileDTO.getUsername(), link, token, language));
     }
 
     private String createAndSaveConfirmationToken(String username) {
@@ -750,7 +750,7 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         }
         return userId.toString();
     }
-    private String buildResetPasswordEmail(String name, String link, String language) {
+    private String buildResetPasswordEmail(String name, String link, String token, String language) {
         return TransactionalEmailTemplate.render(language,
                 new TransactionalEmailTemplate.Text("Recupera a tua palavra-passe", "Reset your password", "Recupera tu contraseña"),
                 new TransactionalEmailTemplate.Text(
@@ -760,9 +760,9 @@ public class AuthenticationServiceImpl implements AuthenticationService {
                 new TransactionalEmailTemplate.Text("Definir palavra-passe", "Reset password", "Definir contraseña"),
                 link,
                 new TransactionalEmailTemplate.Text(
-                        "O link expira em 15 minutos. Se não fizeste este pedido, podes ignorar este email. A tua palavra-passe só será alterada quando definires uma nova.",
-                        "This link expires in 15 minutes. If you did not make this request, you can ignore this email. Your password will only change when you set a new one.",
-                        "El enlace caduca en 15 minutos. Si no has hecho esta solicitud, puedes ignorar este email. Tu contraseña solo cambiará cuando definas una nueva."));
+                        "Se a app te pedir um código, usa este: " + token + " . O link e o código expiram em 15 minutos. Se não fizeste este pedido, podes ignorar este email. A tua palavra-passe só será alterada quando definires uma nova.",
+                        "If the app asks for a code, use this one: " + token + " . The link and the code expire in 15 minutes. If you did not make this request, you can ignore this email. Your password will only change when you set a new one.",
+                        "Si la app te pide un código, usa este: " + token + " . El enlace y el código caducan en 15 minutos. Si no has hecho esta solicitud, puedes ignorar este email. Tu contraseña solo cambiará cuando definas una nueva."));
     }
 
     private String buildRegistrationEmail(String name, String link, String language) {

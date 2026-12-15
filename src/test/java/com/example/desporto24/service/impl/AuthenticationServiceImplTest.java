@@ -107,6 +107,8 @@ class AuthenticationServiceImplTest {
         assertTrue(html.getValue().contains("&lt;fixture-user&gt;"));
         assertFalse(html.getValue().contains("<fixture-user>"));
         assertTrue(html.getValue().contains("If you did not make this request"));
+        // The app's reset screen asks for the code, so the email shows it next to the button.
+        assertTrue(html.getValue().contains("Se a app te pedir um código, usa este: " + token.getValue().getToken()));
     }
 
     @Test
