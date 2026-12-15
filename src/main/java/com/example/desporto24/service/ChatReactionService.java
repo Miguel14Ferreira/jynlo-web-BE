@@ -33,7 +33,6 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class ChatReactionService {
-    private static final Set<String> EMOJIS = Set.of("👍", "❤️", "😂", "🎉", "👏", "🔥");
     private final InboxSummaryService inbox;
     private final ProfileRepository profiles;
     private final ChatRepository directMessages;
@@ -104,7 +103,7 @@ public class ChatReactionService {
     public ChatReactionSummary update(String username, String kind,
                                       String conversationId, Long messageId, String emoji) {
         Profile actor = requireActor(username, kind, conversationId);
-        if (messageId == null || messageId <= 0 || emoji != null && !EMOJIS.contains(emoji)) {
+        if (messageId == null || messageId <= 0 || emoji != null && !com.example.desporto24.util.ReactionEmoji.isValid(emoji)) {
             throw badRequest();
         }
         if (!existingMessageIds(kind, conversationId, actor.getUsername(),

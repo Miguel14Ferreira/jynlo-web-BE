@@ -69,6 +69,25 @@ class ChatReactionServiceTest {
     }
 
     @Test
+    void anySingleEmojiCanBeAReactionLikeWhatsapp() {
+        actor();
+        Chat msg = new Chat();
+        msg.setId(17L);
+        msg.setUsername1("ana");
+        msg.setUsername2("bea");
+        when(direct.findAllById(any())).thenReturn(List.of(msg));
+        ChatMessageReaction persisted = new ChatMessageReaction();
+        persisted.setProfileId(8L);
+        persisted.setMessageId(17L);
+        persisted.setEmoji("🖕🏻");
+        when(reactions.findByConversationKindAndMessageIdIn(eq("direct"), any()))
+                .thenReturn(List.of(persisted));
+        var result = service.update("ana", "direct", "bea", 17L, "🖕🏻");
+        assertEquals("🖕🏻", result.myEmoji());
+        verify(reactions).upsert(8L, "direct", 17L, "🖕🏻");
+    }
+
+    @Test
     void participantsExposeOnlyProfileDisplayFieldsToAuthorizedConversationMember() {
         actor();
         Chat msg = new Chat();
@@ -191,7 +210,9 @@ class ChatReactionServiceTest {
     void invalidEmojiAndOversizedBatchStopBeforeDatabaseModification() {
         actor();
         assertEquals(400, assertThrows(ResponseStatusException.class,
-                () -> service.update("ana", "direct", "bea", 12L, "⚠️")).getStatusCode().value());
+                () -> service.update("ana", "direct", "bea", 12L, "ok")).getStatusCode().value());
+        assertEquals(400, assertThrows(ResponseStatusException.class,
+                () -> service.update("ana", "direct", "bea", 12L, "👍👍")).getStatusCode().value());
         assertEquals(400, assertThrows(ResponseStatusException.class,
                 () -> service.summaries("ana", "direct", "bea",
                         Collections.nCopies(101, 2L))).getStatusCode().value());
