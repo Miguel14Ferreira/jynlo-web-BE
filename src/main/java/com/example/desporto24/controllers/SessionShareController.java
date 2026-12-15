@@ -52,7 +52,8 @@ public class SessionShareController {
     private static final String GENERIC_TITLE = "Jynlo — Join the game.";
     private static final String GENERIC_DESCRIPTION = "Jynlo — encontra onde, quando e com quem jogar.";
 
-    private static final Pattern USERNAME = Pattern.compile("[A-Za-z0-9._-]{1,40}");
+    /** Older accounts may have a space inside the username (e.g. "Blas Manuel"). */
+    private static final Pattern USERNAME = Pattern.compile("[A-Za-z0-9._-](?:[A-Za-z0-9._ -]{0,38}[A-Za-z0-9._-])?");
     private static final int DESCRIPTION_LIMIT = 180;
 
     private final SessionService sessionService;
@@ -207,7 +208,8 @@ public class SessionShareController {
         }
         Card card = new Card("@" + handle + " na Jynlo",
                 "Vê o perfil de @" + handle + " e combina um jogo na Jynlo.");
-        return html(siteUrl + "/menu/profiles/" + handle, apiUrl + "/api/share/profiles/" + handle, card, null, false);
+        String path = handle.replace(" ", "%20");
+        return html(siteUrl + "/menu/profiles/" + path, apiUrl + "/api/share/profiles/" + path, card, null, false);
     }
 
     private ResponseEntity<String> html(String url, String shareUrl, Card card, String image, boolean knownSize) {

@@ -247,4 +247,11 @@ class SessionShareControllerTest {
         assertTrue(body.contains("rel=\"canonical\" href=\"https://d24sports.com/menu/profiles/joao.silva\""));
         assertTrue(body.contains("location.replace("));
     }
+
+    @Test
+    void profileLinkWorksForOlderUsernamesWithASpace() {
+        String body = controller.profile("Blas Manuel").getBody();
+        assertTrue(body.contains("@Blas Manuel na Jynlo"));
+        assertTrue(body.contains("url=https://d24sports.com/menu/profiles/Blas%20Manuel\""));
+    }
 }
