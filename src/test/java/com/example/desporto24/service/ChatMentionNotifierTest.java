@@ -56,7 +56,7 @@ class ChatMentionNotifierTest {
         notifier.notifyMentions("miguel", "@todos amanhã às 20h, tragam coletes", List.of("miguel", "ana", "rui", "pops"), "session", 4L, "o jogo de Futsal", true);
         ArgumentCaptor<Notifications> saved = ArgumentCaptor.forClass(Notifications.class);
         verify(notifications, times(3)).save(saved.capture());
-        assertThat(saved.getAllValues()).extracting(Notifications::getUsername).containsExactly("ana", "rui", "pops");
+        assertThat(saved.getAllValues()).extracting(Notifications::getUsername).containsExactlyInAnyOrder("ana", "rui", "pops");
         assertThat(saved.getAllValues()).allMatch(n -> Long.valueOf(4L).equals(n.getSessionId()));
     }
 

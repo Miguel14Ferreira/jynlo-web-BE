@@ -57,7 +57,7 @@ public class ChatMentionNotifier {
         if (sender == null || chatId == null || members == null) return;
         Set<String> names = mentioned(body);
         if (names.isEmpty()) return;
-        Map<String, String> byLower = new HashMap<>();
+        Map<String, String> byLower = new LinkedHashMap<>();
         for (String m : members) if (m != null) byLower.putIfAbsent(m.toLowerCase(Locale.ROOT), m);
         boolean everyone = senderMayMentionEveryone
                 && names.stream().anyMatch(n -> EVERYONE.contains(n) && !byLower.containsKey(n));
