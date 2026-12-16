@@ -158,6 +158,33 @@ public class MobilePushDeliveryService {
         }
     }
 
+    /** A message was deleted for everyone: its alert must leave the recipients' phones too. */
+    public record ChatMessageDeleted(java.util.Collection<String> recipients, String kind, String conversationId) {}
+
+    /**
+     * «Apagar para todos»: the same silent push as a read tells the recipients' phones to remove that conversation's
+     * alerts from the tray, so the deleted text does not stay visible there. Works with the apps already installed.
+     * For a direct chat, conversationId is the sender (the conversation as the recipient sees it).
+     */
+    @Async("jynloPushExecutor")
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void messageDeleted(ChatMessageDeleted event) {
+        if (!enabled || accessToken == null || accessToken.isBlank() || event == null || event.recipients() == null
+                || event.kind() == null || event.conversationId() == null) return;
+        String conv = readReference(event.kind(), event.conversationId());
+        if (conv == null) return;
+        int sent = 0;
+        for (String recipient : new java.util.LinkedHashSet<>(event.recipients())) {
+            if (recipient == null || sent > 200) continue;
+            String account = recipient.toLowerCase(Locale.ROOT);
+            for (var device : devices.findTop20ByUsernameOrderByUpdatedAtDesc(account)) {
+                if (!account.equals(device.getUsername()) || device.getPushToken() == null) continue;
+                try { sendSilent(device.getPushToken(), Map.of("kind", "chat-read", "conv", conv)); sent++; }
+                catch (RuntimeException ignored) { /* one phone must never block the others */ }
+            }
+        }
+    }
+
     /** Same reference the chat alerts carry ("direct:joao", "session:12"…); null for anything unexpected. */
     static String readReference(String kind, String id) {
         String k = kind.trim().toLowerCase(Locale.ROOT);

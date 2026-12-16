@@ -193,15 +193,35 @@ public class ChatServiceImpl implements ChatService {
         }
         if (!keys.isEmpty() && privateChatDeletionOutbox == null)
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Private chat cleanup unavailable");
+        String alertText = ChatMessagePreview.forMessage(message);
         message.setText("");
         message.setDeletedAt(Instant.now());
         chatRepository.saveAndFlush(message);
+        redactDeletedMessageAlerts(message, alertText);
         // Historical reply snapshots may quote this text. Redact them too.
         chatRepository.redactRepliesToDeleted(message.getId(), "[message deleted]");
         // In the same transaction as the tombstone; never lose a deletion on crash.
         if (!keys.isEmpty()) privateChatDeletionOutbox.enqueueAll(keys);
         eventPublisher.publishEvent(new ChatMessageCreatedEvent(message));
+        // Its phone alert leaves the recipient's notification tray (after commit).
+        eventPublisher.publishEvent(new com.example.desporto24.service.MobilePushDeliveryService.ChatMessageDeleted(
+                java.util.List.of(message.getUsername2()), "direct", message.getUsername1()));
         return message;
+    }
+
+    /** The unread «Nova mensagem» alert that showed this text now says it was deleted (never keeps the text). */
+    private void redactDeletedMessageAlerts(Chat message, String alertText) {
+        if (notificationsRepository == null || alertText == null) return;
+        try {
+            var alerts = notificationsRepository.findByUsernameIgnoreCaseAndRelatedUsernameIgnoreCaseAndTypeAndReadFalse(
+                    message.getUsername2(), message.getUsername1(), NotificationType.CHAT_MESSAGE);
+            for (var alert : alerts) {
+                if (alertText.equals(alert.getMessage())) {
+                    alert.setMessage("Mensagem apagada");
+                    notificationsRepository.save(alert);
+                }
+            }
+        } catch (RuntimeException ignored) { /* the deletion itself must never fail because of an alert */ }
     }
 
     private Chat ownedMessage(String actor, String peer, Long messageId) {

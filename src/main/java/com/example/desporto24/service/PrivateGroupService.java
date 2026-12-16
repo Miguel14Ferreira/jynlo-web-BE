@@ -311,6 +311,10 @@ public class PrivateGroupService {
         m.setExtraAttachments(new ArrayList<>());
         messages.saveAndFlush(m);
         events.publishEvent(new GroupEvent(id,usernames(view(group)),null));
+        // The deleted text leaves the members' notification trays too.
+        events.publishEvent(new MobilePushDeliveryService.ChatMessageDeleted(
+                usernames(view(group)).stream().filter(u->u!=null&&!u.equalsIgnoreCase(member.getUsername())).toList(),
+                "private",String.valueOf(id)));
         if(privateFiles!=null)for(String key:keys){
             try{privateFiles.delete(key);}catch(RuntimeException ignored){ /* the message is already hidden */ }
         }

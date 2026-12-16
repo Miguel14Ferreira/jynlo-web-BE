@@ -224,7 +224,12 @@ public class SessionChatService {
             privateChatDeletionOutbox.enqueueAll(attachmentKeys);
         }
         SessionMessageResponse response = toResponse(message);
-        eventPublisher.publishEvent(new SessionChatMessageCreatedEvent(response, realtimeRecipients(session)));
+        var recipients = realtimeRecipients(session);
+        eventPublisher.publishEvent(new SessionChatMessageCreatedEvent(response, recipients));
+        // The deleted text leaves the players' notification trays too.
+        eventPublisher.publishEvent(new MobilePushDeliveryService.ChatMessageDeleted(
+                recipients.stream().filter(u -> u != null && !u.equalsIgnoreCase(actor.getUsername())).toList(),
+                "session", String.valueOf(sessionId)));
         return response;
     }
 
