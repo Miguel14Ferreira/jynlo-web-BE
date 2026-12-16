@@ -200,6 +200,33 @@ public class SessionNotificationService {
                 "@" + leaver.getUsername() + " saiu do jogo de " + sport + ". " + count));
     }
 
+    /**
+     * The organiser confirmed the teams: every player (not the organiser) is told which team they are in.
+     * When teams are confirmed again, only players whose team changed are told, with "foram alteradas".
+     */
+    @Transactional
+    public void notifyTeamsReady(Session session, java.util.Map<String, String> teamByUsername,
+                                 java.util.Map<String, String> previousTeamByUsername) {
+        if (session == null || teamByUsername == null || teamByUsername.isEmpty()) return;
+        boolean changed = previousTeamByUsername != null
+                && previousTeamByUsername.values().stream().anyMatch(code -> code != null && !code.isBlank());
+        String organiser = session.getProfile() == null ? null : session.getProfile().getUsername();
+        String sport = safePublicLabel(session.getSport(), "jogo");
+        participantRepository.findBySessionIdAndStateOrderByJoinedAtAsc(session.getId(), ParticipantState.ACTIVE)
+                .stream().map(p -> p.getProfile())
+                .filter(p -> p != null && p.getUsername() != null && !p.getUsername().isBlank())
+                .filter(p -> organiser == null || !organiser.equalsIgnoreCase(p.getUsername()))
+                .forEach(p -> {
+                    String team = teamByUsername.get(p.getUsername());
+                    if (team == null || team.isBlank()) return;
+                    String before = previousTeamByUsername == null ? null : previousTeamByUsername.get(p.getUsername());
+                    if (changed && team.equals(before)) return;
+                    save(p, session, NotificationType.SESSION_TEAMS_READY,
+                            changed ? "As equipas foram alteradas" : "As equipas estão feitas ⚽",
+                            "Jogo de " + sport + ": ficaste na Equipa " + team + ". Toca para veres as equipas.");
+                });
+    }
+
     /** Public labels only: never include the exact address, password, or meeting point. */
     /** In-app (and mobile push, when enabled) pre-game reminder for one recipient. */
     @Transactional

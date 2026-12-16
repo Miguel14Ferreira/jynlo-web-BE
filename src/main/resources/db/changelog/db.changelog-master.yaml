@@ -698,3 +698,5 @@ databaseChangeLog:
       file: db/changelog/changes/2026-12-11-shared-presets.yaml
   - include:
       file: db/changelog/changes/2026-12-13-comment-replies.yaml
+  - include:
+      file: db/changelog/changes/2026-12-16-session-teams-ready-notification.yaml

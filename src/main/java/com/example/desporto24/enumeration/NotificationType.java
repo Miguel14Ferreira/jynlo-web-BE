@@ -64,5 +64,7 @@ public enum NotificationType {
     /** Someone wrote @username in a group, community, game or team chat the recipient belongs to. */
     CHAT_MENTION,
     /** A spot opened in a game near the recipient's circle: the first to join gets it. */
-    SESSION_SPOT_OPEN
+    SESSION_SPOT_OPEN,
+    /** The organiser confirmed (or changed) the teams of a game: each player sees their team. */
+    SESSION_TEAMS_READY
 }

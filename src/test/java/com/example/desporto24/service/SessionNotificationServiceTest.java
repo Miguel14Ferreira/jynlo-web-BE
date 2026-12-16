@@ -83,6 +83,46 @@ class SessionNotificationServiceTest {
     }
 
     @Test
+    void confirmedTeamsTellEachPlayerTheirTeamButNotTheOrganiser() {
+        Profile creator = profile(1L, "creator");
+        Profile ana = profile(2L, "ana");
+        Profile rui = profile(3L, "rui");
+        Session session = session(10L, creator);
+        session.setSport("Futebol");
+        when(participantRepository.findBySessionIdAndStateOrderByJoinedAtAsc(10L, ParticipantState.ACTIVE))
+                .thenReturn(List.of(participant(session, creator), participant(session, ana), participant(session, rui)));
+
+        service.notifyTeamsReady(session, java.util.Map.of("creator", "A", "ana", "A", "rui", "B"), java.util.Map.of());
+
+        ArgumentCaptor<Notifications> captor = ArgumentCaptor.forClass(Notifications.class);
+        verify(notificationsRepository, times(2)).save(captor.capture());
+        assertEquals(List.of("ana", "rui"), captor.getAllValues().stream().map(Notifications::getUsername).toList());
+        Notifications first = captor.getAllValues().getFirst();
+        assertEquals(NotificationType.SESSION_TEAMS_READY, first.getType());
+        assertEquals("As equipas estão feitas ⚽", first.getSubject());
+        assertEquals("Jogo de Futebol: ficaste na Equipa A. Toca para veres as equipas.", first.getMessage());
+        assertEquals(10L, first.getSessionId());
+    }
+
+    @Test
+    void changedTeamsOnlyTellThePlayersWhoseTeamChanged() {
+        Profile creator = profile(1L, "creator");
+        Profile ana = profile(2L, "ana");
+        Profile rui = profile(3L, "rui");
+        Session session = session(10L, creator);
+        session.setSport("Futebol");
+        when(participantRepository.findBySessionIdAndStateOrderByJoinedAtAsc(10L, ParticipantState.ACTIVE))
+                .thenReturn(List.of(participant(session, ana), participant(session, rui)));
+
+        service.notifyTeamsReady(session, java.util.Map.of("ana", "A", "rui", "A"), java.util.Map.of("ana", "A", "rui", "B"));
+
+        ArgumentCaptor<Notifications> captor = ArgumentCaptor.forClass(Notifications.class);
+        verify(notificationsRepository, times(1)).save(captor.capture());
+        assertEquals("rui", captor.getValue().getUsername());
+        assertEquals("As equipas foram alteradas", captor.getValue().getSubject());
+    }
+
+    @Test
     void removalCreatesSessionRemovedNotification() {
         Profile profile = profile(2L, "miguel");
         Session session = session(10L, profile(1L, "creator"));

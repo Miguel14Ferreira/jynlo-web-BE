@@ -49,6 +49,10 @@ public class SessionTeamSuggestionService {
     private final CommunityExcelTeamBalancer excelBalancer;
     private final SessionGuestRequestRepository guestRequests;
     private final SessionGuestTeamBalancer guestBalancer;
+    /** Optional so unit tests that build the service by hand keep working. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.context.annotation.Lazy
+    private SessionNotificationService sessionNotifications;
 
     /** Optional so tests can build the service without it: names from the table linked to an account. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -103,10 +107,18 @@ public class SessionTeamSuggestionService {
         suggestion.teamA().forEach(player -> teamByUsername.put(player.username(), "A"));
         suggestion.teamB().forEach(player -> teamByUsername.put(player.username(), "B"));
 
+        Map<String, String> previousTeams = new HashMap<>();
         for (SessionParticipant participant : participants) {
+            if (participant.getProfile() != null && participant.getTeamCode() != null) {
+                previousTeams.put(participant.getProfile().getUsername(), participant.getTeamCode());
+            }
             participant.setTeamCode(teamByUsername.get(participant.getProfile().getUsername()));
         }
         participantRepository.saveAll(participants);
+        if (sessionNotifications != null) {
+            sessionRepository.findById(sessionId).ifPresent(session ->
+                    sessionNotifications.notifyTeamsReady(session, teamByUsername, previousTeams));
+        }
         List<SessionGuestRequest> approved=guestRequests
                 .findBySessionIdAndStatusOrderByCreatedAtAsc(sessionId,
                     SessionGuestRequest.State.APPROVED);
