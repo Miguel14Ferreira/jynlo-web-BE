@@ -73,8 +73,9 @@ class NotificationPreferencesAuthenticatedHttpJpaTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.inAppEnabled").value(true))
                 .andExpect(jsonPath("$.emailEnabled").value(true));
+        // New chat messages have their own badge in «Mensagens»: the bell counts only the session invite.
         mvc.perform(get("/api/notifications/me/unread-count").principal(ana))
-                .andExpect(status().isOk()).andExpect(content().string("2"));
+                .andExpect(status().isOk()).andExpect(content().string("1"));
         mvc.perform(get("/api/notifications/me").principal(ana))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
 
@@ -139,7 +140,7 @@ class NotificationPreferencesAuthenticatedHttpJpaTest {
         mvc.perform(get("/api/notifications/me/unread-count").principal(ana))
                 .andExpect(status().isOk()).andExpect(content().string("1"));
         mvc.perform(get("/api/notifications/me/unread-count").principal(bob))
-                .andExpect(status().isOk()).andExpect(content().string("1"));
+                .andExpect(status().isOk()).andExpect(content().string("0"));
     }
 
     private MockMvc mvc() {
