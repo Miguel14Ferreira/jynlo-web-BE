@@ -60,4 +60,27 @@ class AccountSecurityInboxVisibilityTest {
         security.setRead(true);
         assertEquals(0L, service.countUnreadNotifications("ana"));
     }
+
+    @org.junit.jupiter.api.Test
+    void theBellDoesNotCountNewChatMessagesButStillCountsMessageRequests() {
+        NotificationsRepository repo = mock(NotificationsRepository.class);
+        NotificationServiceImpl service = new NotificationServiceImpl(
+                repo, mock(EmailService.class), mock(ProfileService.class), mock(ConfirmationTokenService.class),
+                mock(FriendRequestService.class), mock(FriendRepository.class), mock(ProfileRepository.class),
+                mock(UserBlockService.class), mock(PostGameReminderService.class));
+        Notifications chat = new Notifications();
+        chat.setType(com.example.desporto24.enumeration.NotificationType.CHAT_MESSAGE);
+        chat.setSubject("Novas mensagens em Colegio Pio");
+        chat.setRead(false);
+        Notifications request = new Notifications();
+        request.setType(com.example.desporto24.enumeration.NotificationType.CHAT_MESSAGE);
+        request.setSubject("Pedido de mensagem");
+        request.setRead(false);
+        Notifications follow = new Notifications();
+        follow.setType(com.example.desporto24.enumeration.NotificationType.SOCIAL_FOLLOW_REQUEST);
+        follow.setSubject("Novo pedido para seguir");
+        follow.setRead(false);
+        when(repo.findByUsername("ana")).thenReturn(List.of(chat, request, follow));
+        assertEquals(2L, service.countUnreadNotifications("ana"));
+    }
 }

@@ -82,17 +82,29 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     public long countUnreadNotifications(String username) {
         postGameReminderService.createDueReminders(username);
-        if (preferenceService == null) return notificationsRepository.countByUsernameAndReadFalse(username);
+        // New chat messages have their own badge in «Mensagens»: the bell only counts activity
+        // (message requests still count, they need an answer).
+        java.util.function.Predicate<Notifications> notChat = n -> !isPlainChatMessage(n);
+        if (preferenceService == null) {
+            return notificationsRepository.findByUsername(username).stream().filter(n -> !n.isRead()).filter(notChat).count();
+        }
         var prefs = preferenceService.get(username);
         if (prefs.inAppEnabled() && prefs.disabledInAppTypes().isEmpty()) {
-            return notificationsRepository.countByUsernameAndReadFalse(username);
+            return notificationsRepository.findByUsername(username).stream().filter(n -> !n.isRead()).filter(notChat).count();
         }
         return notificationsRepository.findByUsername(username).stream()
+                .filter(notChat)
                 .filter(n -> !n.isRead() && (
                         com.example.desporto24.service.NotificationPreferencesService.isAccountSecurityAlert(n)
                         || (prefs.inAppEnabled() && !prefs.disabledInAppTypes().contains(
                                 com.example.desporto24.service.NotificationPreferencesService.category(n)))
                 )).count();
+    }
+
+    /** A new message in a chat (private, group, game, community or team); not a message request. */
+    public static boolean isPlainChatMessage(Notifications n) {
+        return n != null && n.getType() == com.example.desporto24.enumeration.NotificationType.CHAT_MESSAGE
+                && !"Pedido de mensagem".equals(n.getSubject());
     }
 
     @Override
