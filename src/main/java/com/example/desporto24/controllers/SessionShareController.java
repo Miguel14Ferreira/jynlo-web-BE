@@ -53,7 +53,7 @@ public class SessionShareController {
     private static final String GENERIC_DESCRIPTION = "Jynlo — encontra onde, quando e com quem jogar.";
 
     /** Older accounts may have a space inside the username (e.g. "Blas Manuel"). */
-    private static final Pattern USERNAME = Pattern.compile("[A-Za-z0-9._-](?:[A-Za-z0-9._ -]{0,38}[A-Za-z0-9._-])?");
+    private static final Pattern USERNAME = Pattern.compile("[\\p{L}0-9._-](?:[\\p{L}0-9._ -]{0,38}[\\p{L}0-9._-])?");
     private static final int DESCRIPTION_LIMIT = 180;
 
     private final SessionService sessionService;
@@ -208,7 +208,7 @@ public class SessionShareController {
         }
         Card card = new Card("@" + handle + " na Jynlo",
                 "Vê o perfil de @" + handle + " e combina um jogo na Jynlo.");
-        String path = handle.replace(" ", "%20");
+        String path = org.springframework.web.util.UriUtils.encodePathSegment(handle, java.nio.charset.StandardCharsets.UTF_8);
         return html(siteUrl + "/menu/profiles/" + path, apiUrl + "/api/share/profiles/" + path, card, null, false);
     }
 

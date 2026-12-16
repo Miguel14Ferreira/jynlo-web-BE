@@ -253,5 +253,7 @@ class SessionShareControllerTest {
         String body = controller.profile("Blas Manuel").getBody();
         assertTrue(body.contains("@Blas Manuel na Jynlo"));
         assertTrue(body.contains("url=https://d24sports.com/menu/profiles/Blas%20Manuel\""));
+        String accented = controller.profile("Vasco Coração").getBody();
+        assertTrue(accented.contains("/menu/profiles/Vasco%20Cora%C3%A7%C3%A3o"));
     }
 }
