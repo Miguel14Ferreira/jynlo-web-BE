@@ -45,11 +45,32 @@ public class ChatMentionNotifier {
      * @param kind "private", "community", "session" or "team".
      */
     public void notifyMentions(String sender, String body, Collection<String> members, String kind, Long chatId, String chatName) {
+        notifyMentions(sender, body, members, kind, chatId, chatName, false);
+    }
+
+    /** «@todos» (also @todas, @all, @everyone): alerts every member, only for whoever runs the chat (e.g. the game organiser). */
+    static final Set<String> EVERYONE = Set.of("todos", "todas", "all", "everyone");
+    static final int MAX_EVERYONE = 60;
+
+    public void notifyMentions(String sender, String body, Collection<String> members, String kind, Long chatId, String chatName,
+                               boolean senderMayMentionEveryone) {
         if (sender == null || chatId == null || members == null) return;
         Set<String> names = mentioned(body);
         if (names.isEmpty()) return;
         Map<String, String> byLower = new HashMap<>();
         for (String m : members) if (m != null) byLower.putIfAbsent(m.toLowerCase(Locale.ROOT), m);
+        boolean everyone = senderMayMentionEveryone
+                && names.stream().anyMatch(n -> EVERYONE.contains(n) && !byLower.containsKey(n));
+        if (everyone) {
+            int sent = 0;
+            for (String member : new LinkedHashSet<>(byLower.values())) {
+                if (member.equalsIgnoreCase(sender)) continue;
+                if (sent++ >= MAX_EVERYONE) break;
+                try { notifyOne(member, sender, body, kind, chatId, chatName); }
+                catch (RuntimeException ignored) { /* one member must never block the others */ }
+            }
+            return;
+        }
         for (String name : names) {
             String member = byLower.get(name);
             if (member == null || member.equalsIgnoreCase(sender)) continue;

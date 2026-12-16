@@ -48,4 +48,21 @@ class ChatMentionNotifierTest {
         notifier.notifyMentions("miguel", "@ana", List.of("ana"), "team", 3L, "Equipa");
         verify(notifications, never()).save(any());
     }
+
+    @Test
+    void organiserAtTodosAlertsEveryPlayerButNotThemselves() {
+        when(preferences.allowsInApp(anyString(), any(Notifications.class))).thenReturn(true);
+        when(notifications.save(any())).thenAnswer(i -> i.getArgument(0));
+        notifier.notifyMentions("miguel", "@todos amanhã às 20h, tragam coletes", List.of("miguel", "ana", "rui", "pops"), "session", 4L, "o jogo de Futsal", true);
+        ArgumentCaptor<Notifications> saved = ArgumentCaptor.forClass(Notifications.class);
+        verify(notifications, times(3)).save(saved.capture());
+        assertThat(saved.getAllValues()).extracting(Notifications::getUsername).containsExactly("ana", "rui", "pops");
+        assertThat(saved.getAllValues()).allMatch(n -> Long.valueOf(4L).equals(n.getSessionId()));
+    }
+
+    @Test
+    void atTodosFromAPlayerAlertsNobody() {
+        notifier.notifyMentions("ana", "@todos bora", List.of("miguel", "ana", "rui"), "session", 4L, "o jogo", false);
+        verify(notifications, never()).save(any());
+    }
 }

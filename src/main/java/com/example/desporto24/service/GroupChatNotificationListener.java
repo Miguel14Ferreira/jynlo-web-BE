@@ -57,8 +57,10 @@ public class GroupChatNotificationListener {
             try { notify(member, "session", m.sessionId(), title, preview); }
             catch (RuntimeException ignored) { /* one member must never block the others */ }
         }
+        boolean organiser = session.getProfile() != null && session.getProfile().getUsername() != null
+                && session.getProfile().getUsername().equalsIgnoreCase(m.senderUsername());
         if (mentions != null) mentions.notifyMentions(m.senderUsername(), m.body(), event.recipients(), "session", m.sessionId(),
-                "o jogo" + (session.getSport() == null ? "" : " de " + session.getSport()));
+                "o jogo" + (session.getSport() == null ? "" : " de " + session.getSport()), organiser);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
