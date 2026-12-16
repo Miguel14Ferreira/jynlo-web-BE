@@ -87,6 +87,12 @@ public class CommunityController {
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
+    /** «Jogos nas tuas comunidades»: open games of my communities I am not in yet (next 14 days). */
+    @GetMapping("/mine/open-sessions")
+    public ResponseEntity<List<SessionSummaryResponse>> openSessionsForMe(Authentication authentication) {
+        return ResponseEntity.ok(communitySessionService.openForMe(authentication.getName()));
+    }
+
     @GetMapping("/mine")
     public ResponseEntity<List<CommunityResponse>> mine(Authentication authentication) {
         return ResponseEntity.ok(service.mine(authentication.getName()));

@@ -375,4 +375,50 @@ class CommunitySessionServiceTest {
         }
     }
 
+
+    @Test
+    void openForMeListsUpcomingOpenGamesOfMyCommunitiesThatIAmNotInYet() {
+        CommunityRepository communities = mock(CommunityRepository.class);
+        CommunityMemberRepository members = mock(CommunityMemberRepository.class);
+        ProfileRepository profiles = mock(ProfileRepository.class);
+        SessionRepository sessions = mock(SessionRepository.class);
+        SessionViewMapper mapper = mock(SessionViewMapper.class);
+        SessionCommunityShareRepository shares = mock(SessionCommunityShareRepository.class);
+
+        Profile viewer = new Profile(); viewer.setId(7L); viewer.setUsername("pops");
+        Profile organiser = new Profile(); organiser.setId(8L);
+        Community community = Community.builder().id(10L).build();
+        CommunityMember membership = CommunityMember.builder().community(community).profile(viewer).role(CommunityRole.MEMBER).build();
+
+        Session tomorrow = game(1L, organiser, SessionStatus.OPEN, 1);
+        Session mine = game(2L, viewer, SessionStatus.OPEN, 1);
+        Session past = game(3L, organiser, SessionStatus.OPEN, -1);
+        Session far = game(4L, organiser, SessionStatus.OPEN, 30);
+        Session full = game(5L, organiser, SessionStatus.FULL, 2);
+        Session joined = game(6L, organiser, SessionStatus.OPEN, 3);
+
+        when(profiles.findUserByUsernameIgnoreCase("pops")).thenReturn(Optional.of(viewer));
+        when(members.findByProfileIdOrderByJoinedAtDesc(7L)).thenReturn(List.of(membership));
+        when(sessions.findByCommunityIdOrderByGameDateDesc(10L)).thenReturn(List.of(far, joined, full, tomorrow, mine, past));
+        when(mapper.toSummary(any(Session.class), isNull(), same(viewer))).thenAnswer(call -> {
+            Session s = call.getArgument(0);
+            return new com.example.desporto24.model.dto.session.SessionSummaryResponse(s.getId(), "Futsal", "Lisboa",
+                    s.getGameDate().toInstant(), null, 3, 10, null, false, s.getStatus(), SessionAudience.COMMUNITY_ONLY,
+                    s.getId() == 6L, false, null, 10L, null, null, null, null, null, null, null);
+        });
+
+        CommunitySessionService service = new CommunitySessionService(communities, members, profiles, sessions, shares, mapper);
+
+        assertEquals(List.of(1L), service.openForMe("pops").stream().map(v -> v.id()).toList());
+    }
+
+    private static Session game(Long id, Profile organiser, SessionStatus status, int daysFromNow) {
+        Session session = new Session();
+        session.setId(id);
+        session.setProfile(organiser);
+        session.setStatus(status);
+        session.setAudience(SessionAudience.COMMUNITY_ONLY);
+        session.setGameDate(Date.from(Instant.now().plus(java.time.Duration.ofDays(daysFromNow))));
+        return session;
+    }
 }

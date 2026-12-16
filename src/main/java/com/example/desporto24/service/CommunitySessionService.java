@@ -85,6 +85,38 @@ public class CommunitySessionService {
                 .map(session -> sessionViewMapper.toSummary(session, null, viewer))
                 .toList();
     }
+    /** Upcoming open games of the viewer's communities they are not in yet (Início, Comunidades badge). */
+    public static final int OPEN_FOR_ME_DAYS = 14;
+    public static final int OPEN_FOR_ME_MAX = 10;
+
+    public List<SessionSummaryResponse> openForMe(String username) {
+        Profile viewer = profileRepository.findUserByUsernameIgnoreCase(username)
+                .orElseThrow(() -> new UserNotFoundException(NO_USER_FOUND_BY_USERNAME));
+        Instant now = Instant.now();
+        Instant until = now.plus(java.time.Duration.ofDays(OPEN_FOR_ME_DAYS));
+        java.util.Map<Long, Session> found = new java.util.LinkedHashMap<>();
+        for (var membership : memberRepository.findByProfileIdOrderByJoinedAtDesc(viewer.getId())) {
+            Community community = membership.getCommunity();
+            if (community == null || community.getId() == null) continue;
+            for (Session session : sessionRepository.findByCommunityIdOrderByGameDateDesc(community.getId())) {
+                if (session.getId() == null || session.getGameDate() == null) continue;
+                if (session.getStatus() != SessionStatus.OPEN) continue;
+                Instant when = session.getGameDate().toInstant();
+                if (when.isBefore(now) || when.isAfter(until)) continue;
+                if (Boolean.TRUE.equals(session.getPrivateGame()) || Boolean.FALSE.equals(session.getEnabled())) continue;
+                if (session.getProfile() != null && viewer.getId().equals(session.getProfile().getId())) continue;
+                found.putIfAbsent(session.getId(), session);
+            }
+        }
+        return found.values().stream()
+                .sorted(java.util.Comparator.comparing(Session::getGameDate))
+                .map(session -> sessionViewMapper.toSummary(session, null, viewer))
+                .filter(view -> !view.joinedByViewer() && !view.waitlistedByViewer()
+                        && view.participantCount() < view.maxParticipants())
+                .limit(OPEN_FOR_ME_MAX)
+                .toList();
+    }
+
     @Transactional
     public SessionSummaryResponse openToPublic(Long communityId, Long sessionId, String username) {
         Profile actor = profileRepository.findUserByUsernameIgnoreCase(username)
