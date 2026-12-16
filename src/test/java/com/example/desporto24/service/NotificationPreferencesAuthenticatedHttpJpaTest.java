@@ -109,8 +109,9 @@ class NotificationPreferencesAuthenticatedHttpJpaTest {
         mvc.perform(get("/api/notifications/me/preferences").principal(bob))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.disabledInAppTypes.length()").value(0));
+        // Bob only has a new chat message, which is counted in «Mensagens», not on the bell.
         mvc.perform(get("/api/notifications/me/unread-count").principal(bob))
-                .andExpect(status().isOk()).andExpect(content().string("1"));
+                .andExpect(status().isOk()).andExpect(content().string("0"));
 
         // Muting every in-app category hides the historical unread alerts too.
         mvc.perform(put("/api/notifications/me/preferences").principal(ana)
