@@ -442,7 +442,14 @@ public class SessionChatService {
         }
     }
 
+    /** A guest who later linked the place to their Jynlo account shows as that account (and opens its profile). */
+    private static com.example.desporto24.model.Profile linkedAccount(SessionMessage message) {
+        var guest = message.getSenderGuestRequest();
+        return guest == null ? null : guest.getLinkedProfile();
+    }
+
     private String senderName(SessionMessage message) {
+        if (linkedAccount(message) != null) return linkedAccount(message).getUsername();
         if (message.getSenderGuestRequest()!=null)
             return message.getSenderGuestRequest().getDisplayName();
         return message.getSenderProfile()==null ? null : message.getSenderProfile().getUsername();
@@ -463,7 +470,7 @@ public class SessionChatService {
                 message.getAttachmentSize(),
                 message.getEditedAt(),
                 message.getDeletedAt(),
-                message.getSenderGuestRequest()!=null,
+                message.getSenderGuestRequest()!=null && linkedAccount(message)==null,
                 message.getDeletedAt() != null ? java.util.List.of() :
                         PrivateChatAttachmentBatch.metadata(message.getAttachmentName(),
                             message.getAttachmentMimeType(), message.getAttachmentSize(),

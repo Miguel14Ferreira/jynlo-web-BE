@@ -340,7 +340,9 @@ public class InboxSummaryService {
     /** Guests (no Jynlo account) write in game chats too: they have no profile, only a display name. */
     private static String sessionSender(SessionMessage entry) {
         if (entry.getSenderProfile() != null) return entry.getSenderProfile().getUsername();
-        return entry.getSenderGuestRequest() != null ? entry.getSenderGuestRequest().getDisplayName() : null;
+        var guest = entry.getSenderGuestRequest();
+        if (guest == null) return null;
+        return guest.getLinkedProfile() != null ? guest.getLinkedProfile().getUsername() : guest.getDisplayName();
     }
 
     /** Private group chats: members only, and only messages sent since they joined. */
