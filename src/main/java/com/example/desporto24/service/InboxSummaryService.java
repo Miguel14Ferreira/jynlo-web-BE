@@ -334,7 +334,13 @@ public class InboxSummaryService {
         // revoke access while the preview/unread queries are in progress.
         requireSessionSummaryAccess(actor, session, id);
         return new InboxSummaryResponse("session", key, entry.getId(), ChatMessagePreview.forText(entry.getBody()),
-                entry.getSenderProfile().getUsername(), entry.getCreatedAt(), unread);
+                sessionSender(entry), entry.getCreatedAt(), unread);
+    }
+
+    /** Guests (no Jynlo account) write in game chats too: they have no profile, only a display name. */
+    private static String sessionSender(SessionMessage entry) {
+        if (entry.getSenderProfile() != null) return entry.getSenderProfile().getUsername();
+        return entry.getSenderGuestRequest() != null ? entry.getSenderGuestRequest().getDisplayName() : null;
     }
 
     /** Private group chats: members only, and only messages sent since they joined. */

@@ -146,7 +146,9 @@ public class ChatMessageSearchService {
     }
 
     private ChatSearchHit sessionHit(SessionMessage msg) {
-        return new ChatSearchHit(msg.getId(), msg.getSenderProfile().getUsername(),
+        String sender = msg.getSenderProfile() != null ? msg.getSenderProfile().getUsername()
+                : msg.getSenderGuestRequest() != null ? msg.getSenderGuestRequest().getDisplayName() : null;
+        return new ChatSearchHit(msg.getId(), sender,
                 msg.getBody(), msg.getCreatedAt(), msg.getReplyToMessageId(),
                 msg.getReplyToSender(), msg.getReplyToText());
     }

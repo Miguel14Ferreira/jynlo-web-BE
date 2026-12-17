@@ -445,7 +445,7 @@ public class SessionChatService {
     private String senderName(SessionMessage message) {
         if (message.getSenderGuestRequest()!=null)
             return message.getSenderGuestRequest().getDisplayName();
-        return message.getSenderProfile().getUsername();
+        return message.getSenderProfile()==null ? null : message.getSenderProfile().getUsername();
     }
 
     private SessionMessageResponse toResponse(SessionMessage message) {
