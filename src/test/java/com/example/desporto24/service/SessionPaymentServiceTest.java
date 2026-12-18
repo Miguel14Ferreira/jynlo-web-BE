@@ -317,6 +317,32 @@ class SessionPaymentServiceTest {
     }
 
     @Test
+    void notReceivedClearsTheClaimAndTellsThePlayer() {
+        var notifications = mock(com.example.desporto24.repository.NotificationsRepository.class);
+        when(notifications.save(any())).thenAnswer(i -> i.getArgument(0));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "notifications", notifications);
+        service.claim(7L, "rui", true);
+        clearInvocations(notifications);
+
+        var after = service.notReceived(7L, "ana", "rui");
+        var rui = after.players().stream().filter(p -> "rui".equals(p.username())).findFirst().orElseThrow();
+        org.junit.jupiter.api.Assertions.assertNull(rui.claimedAt());
+        org.junit.jupiter.api.Assertions.assertNull(rui.confirmedAt());
+        var captor = org.mockito.ArgumentCaptor.forClass(com.example.desporto24.register.Notifications.Notifications.class);
+        verify(notifications, times(1)).save(captor.capture());
+        assertEquals("rui", captor.getValue().getUsername());
+        assertTrue(captor.getValue().getMessage().contains("ainda não recebeu"), captor.getValue().getMessage());
+
+        // Nothing to undo: no second message.
+        clearInvocations(notifications);
+        service.notReceived(7L, "ana", "rui");
+        verify(notifications, never()).save(any());
+        // Only the organiser may say it.
+        org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.notReceived(7L, "bea", "rui"));
+    }
+
+    @Test
     void remindersWaitForTheMorning() {
         assertFalse(PostGamePaymentReminderJob.daytime(java.time.Instant.parse("2026-11-27T23:30:00Z")));
         assertFalse(PostGamePaymentReminderJob.daytime(java.time.Instant.parse("2026-11-28T08:59:00Z")));

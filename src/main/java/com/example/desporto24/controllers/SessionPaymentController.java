@@ -51,6 +51,12 @@ public class SessionPaymentController {
         return service.confirm(id, auth.getName(), username, request != null && Boolean.TRUE.equals(request.paid()));
     }
 
+    /** Organiser: "Não recebi" — clears the player's "já paguei" and tells them. */
+    @PostMapping("/players/{username}/not-received")
+    public SessionPaymentService.Payments notReceived(@PathVariable Long id, @PathVariable String username, Authentication auth) {
+        return service.notReceived(id, auth.getName(), username);
+    }
+
     /** "Marcar todos como pago": every player still unpaid (or just the ones listed, e.g. to undo). */
     @PostMapping("/players/batch")
     public SessionPaymentService.Payments batch(@PathVariable Long id, @RequestBody BatchRequest request, Authentication auth) {

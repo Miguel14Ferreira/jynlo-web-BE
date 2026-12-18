@@ -325,6 +325,36 @@ public class SessionPaymentService {
     }
 
     /**
+     * Organiser: "Não recebi". Clears the player's "já paguei" (and any confirmation)
+     * and tells them, so they check the MB WAY and mark it again once it is sent.
+     */
+    @Transactional
+    public Payments notReceived(Long sessionId, String username, String playerUsername) {
+        Access access = access(sessionId, username);
+        if (!access.organiser()) throw forbidden("Só o organizador pode confirmar pagamentos");
+        SessionParticipant player = active(sessionId).stream()
+                .filter(p -> p.getProfile() != null && p.getProfile().getUsername() != null
+                        && p.getProfile().getUsername().equalsIgnoreCase(playerUsername))
+                .filter(p -> !isOrganiser(access.session(), p.getProfile()))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Jogador não inscrito nesta sessão"));
+        SessionParticipantPayment row = payments.findById(player.getId()).orElse(null);
+        boolean hadClaim = row != null && (row.getClaimedAt() != null || row.getConfirmedAt() != null);
+        if (row != null) {
+            row.setClaimedAt(null);
+            row.setConfirmedAt(null);
+            save(row);
+        }
+        if (hadClaim) {
+            notify(player.getProfile(), access.session(),
+                    "O pagamento ainda não chegou",
+                    "@" + access.actor().getUsername() + " ainda não recebeu os teus " + amountLabel(access.session().getPriceAmount())
+                            + " do jogo de " + sport(access.session()) + ". Confirma no MB WAY e marca \"Já paguei\" quando enviares.");
+        }
+        return view(access);
+    }
+
+    /**
      * Organiser only. Marks every player (or only the usernames given) as paid or unpaid in one go.
      * Guests are addressed as "guest:{id}", the same key the payment list uses.
      */
