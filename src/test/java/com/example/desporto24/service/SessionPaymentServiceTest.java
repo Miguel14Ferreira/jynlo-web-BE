@@ -75,6 +75,27 @@ class SessionPaymentServiceTest {
     }
 
     @Test
+    void duePaymentsCarryTheMbwayNumberForTheFeedCard() {
+        service.setMethod(7L, "ana", "MBWAY", "+351 912 345 678");
+        Session session = sessions.findById(7L).orElseThrow();
+        session.setSport("Futsal");
+        session.setGameDate(new java.util.Date(System.currentTimeMillis() - 2 * 3_600_000L));
+        Profile rui = profiles.findUserByUsername("rui").orElseThrow();
+        SessionParticipant mine = participant(20, rui);
+        mine.setSession(session);
+        when(participants.findByProfileIdAndStateOrderByJoinedAtAsc(2L, ParticipantState.ACTIVE)).thenReturn(List.of(mine));
+
+        var due = service.dueFor("rui", java.time.Instant.now());
+        assertEquals(1, due.size());
+        assertEquals("MBWAY", due.get(0).method());
+        assertEquals("912345678", due.get(0).mbwayPhone());
+
+        // Once he says "Já paguei" it leaves the card.
+        service.claim(7L, "rui", true);
+        assertTrue(service.dueFor("rui", java.time.Instant.now()).isEmpty());
+    }
+
+    @Test
     void beforeTheGameEndsPlayersDoNotSeeTheNumberOrClaimPayment() {
         service.setMethod(7L, "ana", "MBWAY", "+351 912 345 678");
         sessions.findById(7L).orElseThrow().setGameDate(new java.util.Date(System.currentTimeMillis() + 3_600_000L));

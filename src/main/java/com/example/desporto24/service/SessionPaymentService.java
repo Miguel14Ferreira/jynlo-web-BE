@@ -538,7 +538,8 @@ public class SessionPaymentService {
     }
 
     /** A game the signed-in player still has to pay, for the «Tens jogos por pagar» card in the feed. */
-    public record DuePayment(Long sessionId, String sport, Instant gameDate, BigDecimal amount, String method) {}
+    /** {@code mbwayPhone}: the number to pay, so the feed card can open MB WAY without the game page (MB WAY only). */
+    public record DuePayment(Long sessionId, String sport, Instant gameDate, BigDecimal amount, String method, String mbwayPhone) {}
 
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public List<DuePayment> dueFor(String username, Instant now) {
@@ -559,7 +560,8 @@ public class SessionPaymentService {
             if (method == null || IN_PERSON.equals(method)) continue;
             var row = payments.findById(p.getId()).orElse(null);
             if (row != null && (row.getClaimedAt() != null || row.getConfirmedAt() != null)) continue;
-            out.add(new DuePayment(s.getId(), s.getSport(), start, s.getPriceAmount(), method));
+            out.add(new DuePayment(s.getId(), s.getSport(), start, s.getPriceAmount(), method,
+                    MBWAY.equals(method) ? setup.getMbwayPhone() : null));
         }
         out.sort(java.util.Comparator.comparing(DuePayment::gameDate).reversed());
         return out.size() > 5 ? out.subList(0, 5) : out;
