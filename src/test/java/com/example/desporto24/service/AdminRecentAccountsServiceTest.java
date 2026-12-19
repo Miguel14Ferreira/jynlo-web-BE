@@ -20,7 +20,8 @@ class AdminRecentAccountsServiceTest {
         p.setUsername(username);
         p.setEmail(email);
         p.setJoinDate(Date.from(joined));
-        p.setEnabled(confirmed);
+        p.setEnabled(true);
+        p.setEmailConfirmedAt(confirmed ? java.time.Instant.now() : null);
         p.setNotLocked(true);
         return p;
     }
