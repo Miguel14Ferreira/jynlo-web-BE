@@ -15,7 +15,7 @@ import java.util.Date;
 import java.util.List;
 
 /**
- * "Já podes pagar" as soon as payment opens (1h after the start): players who have not paid get
+ * "Já podes pagar" an hour after the start, when the game is over (payment itself opens at the start): players who have not paid get
  * a notification. Never at night: between 23:00 and 09:00 (Lisbon) it waits
  * for the morning. Games older than three days are skipped so a late start never sends stale reminders.
  */
@@ -24,7 +24,7 @@ import java.util.List;
 @Component
 @org.springframework.context.annotation.Lazy(false)
 public class PostGamePaymentReminderJob {
-    static final Duration AFTER_START = SessionPaymentService.PAY_AFTER_START;
+    static final Duration AFTER_START = SessionPaymentService.REMINDER_AFTER_START;
     static final Duration TOO_OLD = Duration.ofDays(3);
     private static final ZoneId LISBON = ZoneId.of("Europe/Lisbon");
 

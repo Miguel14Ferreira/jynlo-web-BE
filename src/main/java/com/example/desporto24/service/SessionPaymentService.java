@@ -271,7 +271,7 @@ public class SessionPaymentService {
         Access access = access(sessionId, username);
         if (access.mine() == null) throw forbidden("Só os jogadores inscritos podem indicar o pagamento");
         if (paid && !payOpen(access.session(), Instant.now())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Paga-se depois do jogo.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "O pagamento abre quando o jogo começar.");
         }
         SessionParticipantPayment row = payments.findById(access.mine().getId()).orElseGet(() -> {
             SessionParticipantPayment fresh = new SessionParticipantPayment();
@@ -567,8 +567,13 @@ public class SessionPaymentService {
         return out.size() > 5 ? out.subList(0, 5) : out;
     }
 
-    /** Players pay after the game (1h after the start), in the app or by MB WAY, so only people who played pay. */
-    public static final java.time.Duration PAY_AFTER_START = java.time.Duration.ofMinutes(60);
+    /**
+     * Payment opens when the game starts: from then on the people there are the ones who play,
+     * so they can pay in the changing room. Before the start, cancellations still change who pays.
+     */
+    public static final java.time.Duration PAY_AFTER_START = java.time.Duration.ZERO;
+    /** "Já podes pagar" goes out an hour after the start, when the game is over, never mid-game. */
+    public static final java.time.Duration REMINDER_AFTER_START = java.time.Duration.ofMinutes(60);
 
     public static Instant payOpensAt(Session session) {
         return session == null || session.getGameDate() == null ? null

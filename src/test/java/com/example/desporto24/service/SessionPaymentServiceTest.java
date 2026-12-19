@@ -249,8 +249,11 @@ class SessionPaymentServiceTest {
         var due = service.dueFor("rui", now);
         assertEquals(1, due.size());
         assertEquals(7L, due.getFirst().sessionId());
-        // Not yet open: 30 minutes after the start.
+        // Open from the start: 30 minutes in, it is already on the card.
         game.setGameDate(java.util.Date.from(now.minus(java.time.Duration.ofMinutes(30))));
+        assertEquals(1, service.dueFor("rui", now).size());
+        // Not yet open: the game starts in 30 minutes.
+        game.setGameDate(java.util.Date.from(now.plus(java.time.Duration.ofMinutes(30))));
         assertTrue(service.dueFor("rui", now).isEmpty());
         // Already said they paid.
         game.setGameDate(java.util.Date.from(now.minus(java.time.Duration.ofMinutes(90))));
