@@ -176,8 +176,10 @@ public class OnlinePaymentService {
         }
         int cents = cents(session.getPriceAmount());
         if (cents < 50) throw new ResponseStatusException(HttpStatus.CONFLICT, "Este jogo não tem preço definido.");
-        if (!SessionPaymentService.payOpen(session, Instant.now())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "O pagamento na app abre quando o jogo começar.");
+        // Guests without an account may pay before the game: nothing can remind them afterwards.
+        // If they do not play, the organiser refunds them.
+        if (session.getStatus() == com.example.desporto24.enumeration.SessionStatus.CANCELLED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Este jogo foi cancelado.");
         }
         Profile organiser = session.getProfile();
         StripeConnectedAccount account = organiser == null ? null

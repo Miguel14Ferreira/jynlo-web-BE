@@ -50,6 +50,18 @@ public class SessionGuestRequestController {
         return guests.currentLink(sessionId,auth==null?null:auth.getName());
     }
 
+    /** «Só jogadores com conta»: anyone signed in may read it; only the organiser changes it. */
+    @GetMapping("/accounts-only")
+    public SessionGuestRequestService.AccountsOnly accountsOnly(@PathVariable Long sessionId, Authentication auth) {
+        return guests.accountsOnly(sessionId,auth==null?null:auth.getName());
+    }
+    @PutMapping("/accounts-only")
+    public SessionGuestRequestService.AccountsOnly setAccountsOnly(
+            @PathVariable Long sessionId,@RequestBody Map<String,Boolean> body,Authentication auth) {
+        return guests.setAccountsOnly(sessionId,auth==null?null:auth.getName(),
+                Boolean.TRUE.equals(body==null?null:body.get("accountsOnly")));
+    }
+
     @PostMapping("/guest-preview")
     public com.example.desporto24.model.dto.session.SessionPublicPreviewResponse preview(
             @PathVariable Long sessionId,@RequestBody Map<String,String> body){

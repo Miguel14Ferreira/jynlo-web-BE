@@ -858,6 +858,10 @@ public class SessionServiceImpl implements SessionService {
                 .toList();
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.context.annotation.Lazy
+    private com.example.desporto24.service.SessionPaymentService unpaidGuard;
+
     @Override
     @Transactional
     public JoinSessionResponse join(Long sessionId, JoinSessionRequest request, String username) {
@@ -884,6 +888,8 @@ public class SessionServiceImpl implements SessionService {
                 .orElseThrow(() -> new UserNotFoundException(NO_USER_FOUND_BY_USERNAME));
 
         assertJoinable(session);
+        // Owing a game paid in the app to this organiser or community holds back the sign-up.
+        if (unpaidGuard != null) unpaidGuard.requireNothingOwed(sessionId, username);
         // Only a recipient-bound, still-pending invite can waive session-only
         // access restrictions. Regular joins and guest-link joins are unchanged.
         boolean directInvitation = inviteId != null;

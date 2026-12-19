@@ -175,6 +175,23 @@ public class SessionGuestRequestService {
 
     public record CurrentGuestLink(String token,boolean exists) {}
 
+    /** Organiser's «Só jogadores com conta» choice for a game. */
+    public record AccountsOnly(boolean accountsOnly) {}
+    @Transactional(readOnly=true)
+    public AccountsOnly accountsOnly(Long sessionId,String username) {
+        Session session=sessions.findById(sessionId)
+                .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Jogo não encontrado"));
+        return new AccountsOnly(session.isAccountsOnly());
+    }
+    @Transactional
+    public AccountsOnly setAccountsOnly(Long sessionId,String username,boolean value) {
+        Session session=locked(sessionId);
+        requireCreator(session,username);
+        session.setAccountsOnly(value);
+        sessions.save(session);
+        return new AccountsOnly(value);
+    }
+
     /** The link already shared (never replaced here). The first time, a link is created. */
     @Transactional
     public CurrentGuestLink currentLink(Long sessionId,String username) {
@@ -305,6 +322,9 @@ public class SessionGuestRequestService {
         Session session=locked(sessionId);
         verifyToken(session,input==null?null:input.linkToken());
         requireGuestEligible(session);
+        if(session.isAccountsOnly())
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Este jogo é só para jogadores com conta. Cria conta grátis (1 minuto) para te inscreveres.");
         if(!SessionRegistrationOpening.isOpen(session,Instant.now())) {
             throw conflict("A convocatória ainda não abriu");
         }
@@ -493,8 +513,10 @@ public class SessionGuestRequestService {
         boolean open = setup != null && SessionPaymentService.payOpen(session, Instant.now());
         String phone = open && "MBWAY".equals(method) ? setup.getMbwayPhone() : null;
         boolean transfer = open && SessionPaymentService.TRANSFER.equals(method);
+        // A guest without an account may pay in the app before the game (no reminder can reach them later).
+        boolean online = SessionPaymentService.ONLINE.equals(method);
         return new GuestPayment(session.getPriceAmount(), method, phone, request.getPaidConfirmedAt() != null,
-                SessionPaymentService.payOpensAt(session),
+                online ? null : SessionPaymentService.payOpensAt(session),
                 transfer ? setup.getIban() : null, transfer ? setup.getIbanHolder() : null);
     }
 
@@ -864,7 +886,8 @@ public class SessionGuestRequestService {
                 invitationLatitude(session),invitationLongitude(session),
                 Boolean.TRUE.equals(session.getPrivateGame()),
                 historicalCommunity(session)==null?null:historicalCommunity(session).getName(),
-                session.getSeasonCompetition()==null?null:session.getSeasonCompetition().getName());
+                session.getSeasonCompetition()==null?null:session.getSeasonCompetition().getName(),
+                null,null,session.isAccountsOnly());
     }
 
     /**

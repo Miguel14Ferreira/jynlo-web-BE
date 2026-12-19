@@ -97,6 +97,10 @@ public class Session {
     /** The current invitation link secret, so the organiser can share it again without replacing it. */
     @Column(name="guest_link_token",length=64)
     private String guestLinkToken;
+
+    /** Organiser's choice: only players with a Jynlo account may join (no guests without an account). */
+    @Column(name="accounts_only",nullable=false)
+    private boolean accountsOnly;
     /** Random link secret for the public "equipas" page shared on WhatsApp (names and teams only). */
     @Column(name="teams_share_token",length=64)
     private String teamsShareToken;

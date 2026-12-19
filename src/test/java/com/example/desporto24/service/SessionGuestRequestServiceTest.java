@@ -60,6 +60,19 @@ class SessionGuestRequestServiceTest {
         assertNotEquals(first, fresh);
     }
 
+    @Test void accountsOnlyGamesRefuseGuestsWithoutAnAccountAndSayWhy() {
+        session.setCommunity(null);
+        session.setAccountsOnly(true);
+        String secret=token();
+        assertEquals(Boolean.TRUE,service.preview(7L,secret).accountsOnly());
+        var ex=assertThrows(ResponseStatusException.class,()->service.request(7L,
+                new SessionGuestRequestService.GuestRequestInput(secret,null,"Sem Conta","")));
+        assertTrue(ex.getReason().contains("só para jogadores com conta"),ex.getReason());
+        session.setAccountsOnly(false);
+        assertEquals("APPROVED",service.request(7L,
+                new SessionGuestRequestService.GuestRequestInput(secret,null,"Sem Conta","")).status());
+    }
+
     @Test void standaloneGameCanInviteWithoutAccountAndWithoutExposingCommunityRoster() {
         session.setCommunity(null);
         String secret=token();

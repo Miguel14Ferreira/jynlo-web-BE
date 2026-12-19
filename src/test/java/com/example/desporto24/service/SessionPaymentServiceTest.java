@@ -328,6 +328,58 @@ class SessionPaymentServiceTest {
     }
 
     @Test
+    void owingAnInAppPaymentBlocksTheSameOrganisersNextGameOnly() {
+        setup = new SessionPaymentSetup();
+        setup.setSessionId(7L);
+        setup.setMethod("ONLINE");
+        Session past = sessions.findById(7L).orElseThrow();
+        past.setSport("Futsal");
+        past.setGameDate(new java.util.Date(System.currentTimeMillis() - 30 * 3_600_000L));
+        Profile rui = profiles.findUserByUsername("rui").orElseThrow();
+        SessionParticipant mine = participant(20, rui);
+        mine.setSession(past);
+        when(participants.findByProfileIdAndStateOrderByJoinedAtAsc(2L, ParticipantState.ACTIVE)).thenReturn(List.of(mine));
+        Session next = new Session();
+        next.setId(8L);
+        next.setProfile(past.getProfile());
+        when(sessions.findById(8L)).thenReturn(Optional.of(next));
+        Session elsewhere = new Session();
+        elsewhere.setId(9L);
+        elsewhere.setProfile(profiles.findUserByUsername("bea").orElseThrow());
+        when(sessions.findById(9L)).thenReturn(Optional.of(elsewhere));
+
+        assertTrue(service.unpaidCheck(8L, "rui", java.time.Instant.now()).blocked());
+        var ex = assertThrows(ResponseStatusException.class, () -> service.requireNothingOwed(8L, "rui"));
+        assertTrue(ex.getReason().contains("Futsal, 4,00 €"), ex.getReason());
+        var other = service.unpaidCheck(9L, "rui", java.time.Instant.now());
+        assertFalse(other.blocked(), "another organiser only warns");
+        assertEquals(1, other.others().size());
+
+        // Under a day since the payment opened: not yet.
+        past.setGameDate(new java.util.Date(System.currentTimeMillis() - 3 * 3_600_000L));
+        assertFalse(service.unpaidCheck(8L, "rui", java.time.Instant.now()).blocked());
+        past.setGameDate(new java.util.Date(System.currentTimeMillis() - 30 * 3_600_000L));
+
+        // Not for MB WAY: the app cannot know.
+        setup.setMethod("MBWAY");
+        assertFalse(service.unpaidCheck(8L, "rui", java.time.Instant.now()).blocked());
+        setup.setMethod("ONLINE");
+
+        // Did not play: owes nothing.
+        mine.setAttendanceStatus(com.example.desporto24.enumeration.AttendanceStatus.NO_SHOW);
+        assertFalse(service.unpaidCheck(8L, "rui", java.time.Instant.now()).blocked());
+        mine.setAttendanceStatus(null);
+
+        // Paid: free to join.
+        SessionParticipantPayment paid = new SessionParticipantPayment();
+        paid.setParticipantId(20L);
+        paid.setConfirmedAt(java.time.Instant.now());
+        store.put(20L, paid);
+        assertFalse(service.unpaidCheck(8L, "rui", java.time.Instant.now()).blocked());
+        assertDoesNotThrow(() -> service.requireNothingOwed(8L, "rui"));
+    }
+
+    @Test
     void onlineGamesSayPayHere() {
         var notifications = mock(com.example.desporto24.repository.NotificationsRepository.class);
         when(notifications.save(any())).thenAnswer(i -> i.getArgument(0));

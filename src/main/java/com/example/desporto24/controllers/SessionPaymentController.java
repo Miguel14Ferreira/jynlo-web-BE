@@ -51,6 +51,12 @@ public class SessionPaymentController {
         return service.confirm(id, auth.getName(), username, request != null && Boolean.TRUE.equals(request.paid()));
     }
 
+    /** Before signing up: games paid in the app still owed (blocking = same organiser/community). */
+    @GetMapping("/unpaid-check")
+    public SessionPaymentService.UnpaidCheck unpaidCheck(@PathVariable Long id, Authentication auth) {
+        return service.unpaidCheck(id, auth.getName(), java.time.Instant.now());
+    }
+
     /** Organiser: "Não recebi" — clears the player's "já paguei" and tells them. */
     @PostMapping("/players/{username}/not-received")
     public SessionPaymentService.Payments notReceived(@PathVariable Long id, @PathVariable String username, Authentication auth) {
