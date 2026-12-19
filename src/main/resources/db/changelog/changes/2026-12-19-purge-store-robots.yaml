@@ -1,0 +1,16 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-19-purge-store-robots
+      author: jynlo
+      comment: >
+        One-time request, approved by Miguel on 19/12: delete every Google Play test-robot account now
+        (review_account = true). StoreRobotCleanupJob reads the row, deletes them and removes the row.
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: |-
+              CREATE TABLE IF NOT EXISTS desporto24.store_robot_purge_request (
+                id BIGINT PRIMARY KEY,
+                requested_at TIMESTAMPTZ NOT NULL DEFAULT now()
+              );
+              INSERT INTO desporto24.store_robot_purge_request (id) VALUES (1) ON CONFLICT DO NOTHING;
