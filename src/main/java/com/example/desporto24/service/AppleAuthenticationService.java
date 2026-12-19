@@ -107,6 +107,7 @@ public class AppleAuthenticationService {
         profile.setAppleSubject(identity.subject());
         if (Boolean.FALSE.equals(profile.getEnabled())) {
             profile.setEnabled(true);
+            if (profile.getEmailConfirmedAt() == null) profile.setEmailConfirmedAt(java.time.Instant.now());
         }
 
         // A verified Apple identity does not authorize silently removing
@@ -173,6 +174,7 @@ public class AppleAuthenticationService {
         profile.setProfilePicUrl(identity.picture());
         profile.setNotLocked(true);
         profile.setEnabled(true);
+        if (profile.getEmailConfirmedAt() == null) profile.setEmailConfirmedAt(java.time.Instant.now());
         profile.setMFA(false);
         profile.setAppleSubject(identity.subject());
         profile.setRole(Role.ROLE_USER.name());

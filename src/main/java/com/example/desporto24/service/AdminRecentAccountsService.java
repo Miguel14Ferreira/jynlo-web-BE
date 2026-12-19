@@ -80,7 +80,7 @@ public class AdminRecentAccountsService {
             if (p.isReviewAccount()) flags.add("TESTE_DA_LOJA");
             String email = p.getEmail() == null ? "" : p.getEmail().trim().toLowerCase(Locale.ROOT);
             if (GENERATED_EMAIL.matcher(email).matches()) flags.add("EMAIL_PADRAO_ALEATORIO");
-            if (!Boolean.TRUE.equals(p.getEnabled())) flags.add("EMAIL_NAO_CONFIRMADO");
+            if (p.getEmailConfirmedAt() == null) flags.add("EMAIL_NAO_CONFIRMADO");
             if (p.getProfilePicUrl() == null || p.getProfilePicUrl().isBlank()) flags.add("SEM_FOTO");
             if (p.getLastLoginDate() == null) flags.add("NUNCA_ENTROU");
             if (joined != null && burst(list, joined)) flags.add("VARIOS_REGISTOS_SEGUIDOS");
@@ -88,7 +88,7 @@ public class AdminRecentAccountsService {
             if (place != null && place.country() != null && !"PT".equals(place.country())) flags.add("ENTRA_DE_FORA_DE_PORTUGAL");
             out.add(new RecentAccount(p.getId(), p.getUsername(), p.getFullName(), p.getEmail(), joined,
                     p.getLastLoginDate() == null ? null : p.getLastLoginDate().toInstant(),
-                    Boolean.TRUE.equals(p.getEnabled()), !flags.contains("SEM_FOTO"),
+                    p.getEmailConfirmedAt() != null, !flags.contains("SEM_FOTO"),
                     p.getModerationSuspendedAt(), Boolean.FALSE.equals(p.getNotLocked()), List.copyOf(flags),
                     place == null ? null : place.country(), place == null ? null : place.city(),
                     signInMethod(p), devices(p)));

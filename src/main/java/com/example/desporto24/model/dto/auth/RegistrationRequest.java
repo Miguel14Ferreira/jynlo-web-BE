@@ -11,8 +11,8 @@ import java.time.DateTimeException;
 import java.time.LocalDate;
 
 public record RegistrationRequest(
-        @NotBlank
-        @Size(min = 3, max = 50)
+        /** Optional: made from the name when left empty. */
+        @Pattern(regexp = "^$|.{3,50}", message = "O nome de utilizador deve ter entre 3 e 50 caracteres")
         String username,
 
         @NotBlank
@@ -26,7 +26,7 @@ public record RegistrationRequest(
         @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}", message = "A data de nascimento deve estar no formato yyyy-MM-dd")
         String dateOfBirth,
 
-        @NotBlank
+        /** Portugal when empty. */
         @Size(max = 100)
         String country,
 

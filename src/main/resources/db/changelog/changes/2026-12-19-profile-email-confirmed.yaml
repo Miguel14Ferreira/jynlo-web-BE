@@ -1,0 +1,10 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-19-profile-email-confirmed
+      author: jynlo
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: |-
+              ALTER TABLE desporto24.profile ADD COLUMN IF NOT EXISTS email_confirmed_at TIMESTAMP WITH TIME ZONE;
+              UPDATE desporto24.profile SET email_confirmed_at = now() WHERE enabled = true AND email_confirmed_at IS NULL;

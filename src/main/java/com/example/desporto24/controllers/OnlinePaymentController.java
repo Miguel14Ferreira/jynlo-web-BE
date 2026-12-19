@@ -17,6 +17,9 @@ public class OnlinePaymentController {
 
     /** Games the signed-in player can pay now (feed card «Tens jogos por pagar»). */
     /** Before creating a game: games paid in the app still owed (creating waits until they are paid). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.service.EmailConfirmationService emailConfirmation;
+
     @GetMapping("/api/payments/unpaid-check")
     public com.example.desporto24.service.SessionPaymentService.UnpaidCheck unpaidCheck(
             org.springframework.security.core.Authentication auth) {
@@ -36,6 +39,7 @@ public class OnlinePaymentController {
 
     @PostMapping("/api/payments/online/onboarding")
     public OnlinePaymentService.Link onboarding(@RequestBody(required = false) OnboardingRequest request, Authentication auth) {
+        if (emailConfirmation != null) emailConfirmation.requireConfirmed(auth.getName(), "ativares os pagamentos na app");
         return service.onboarding(auth.getName(), request == null ? null : request.returnPath());
     }
 

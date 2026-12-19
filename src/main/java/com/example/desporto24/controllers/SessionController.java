@@ -41,6 +41,9 @@ public class SessionController {
     private final SessionService sessionService;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.desporto24.service.SessionNotPlayedService notPlayed;
+    /** Creating games waits for the email to be confirmed. Optional so tests can build the controller. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.service.EmailConfirmationService emailConfirmation;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.desporto24.repository.SessionRepository sessionRepository;
     private final SessionTeamSuggestionService sessionTeamSuggestionService;
@@ -324,6 +327,7 @@ public class SessionController {
     public ResponseEntity<SessionDetailResponse> create(
             @RequestBody @Valid CreateSessionRequest request,
             Authentication authentication) {
+        if (emailConfirmation != null) emailConfirmation.requireConfirmed(authentication.getName(), "criares jogos");
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(sessionService.create(request, authentication.getName()));
     }
@@ -333,6 +337,7 @@ public class SessionController {
             @RequestPart("session") @Valid CreateSessionRequest request,
             @RequestPart(value = "photo", required = false) MultipartFile photo,
             Authentication authentication) {
+        if (emailConfirmation != null) emailConfirmation.requireConfirmed(authentication.getName(), "criares jogos");
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(sessionService.create(request, photo, authentication.getName()));
     }

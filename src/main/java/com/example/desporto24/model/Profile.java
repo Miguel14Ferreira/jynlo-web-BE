@@ -53,6 +53,9 @@ public class Profile implements Serializable {
     private int loginAttempts;
     private Boolean NotLocked;
     private Boolean enabled;
+    /** When the email was confirmed. Accounts can be used before that; creating games and receiving payments wait for it. */
+    @Column(name = "email_confirmed_at")
+    private java.time.Instant emailConfirmedAt;
     private Boolean MFA;
     @Column(name = "mfa_secret")
     private String mfaSecret;

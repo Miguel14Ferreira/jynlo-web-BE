@@ -94,6 +94,7 @@ public class GoogleAuthenticationService {
         profile.setGoogleSubject(identity.subject());
         if (Boolean.FALSE.equals(profile.getEnabled())) {
             profile.setEnabled(true);
+            if (profile.getEmailConfirmedAt() == null) profile.setEmailConfirmedAt(java.time.Instant.now());
         }
 
         // A verified Google identity does not authorize silently removing
@@ -162,6 +163,7 @@ public class GoogleAuthenticationService {
         profile.setProfilePicUrl(identity.picture());
         profile.setNotLocked(true);
         profile.setEnabled(true);
+        if (profile.getEmailConfirmedAt() == null) profile.setEmailConfirmedAt(java.time.Instant.now());
         profile.setMFA(false);
         profile.setGoogleSubject(identity.subject());
         profile.setReviewAccount(QaAccounts.looksLikeStoreReviewer(identity.email()));

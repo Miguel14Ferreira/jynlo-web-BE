@@ -429,7 +429,9 @@ class AuthenticationServiceImplTest {
                         && !profile.getUserId().isBlank()
                         && "bcrypt-password".equals(profile.getPassword())
                         && Boolean.TRUE.equals(profile.getNotLocked())
-                        && Boolean.FALSE.equals(profile.getEnabled())
+                        // Usable right away; the email is confirmed later.
+                        && Boolean.TRUE.equals(profile.getEnabled())
+                        && profile.getEmailConfirmedAt() == null
                         && Boolean.FALSE.equals(profile.getMFA())
                         && "ROLE_USER".equals(profile.getRole())
                         && profile.getAuthorities() != null
@@ -633,7 +635,17 @@ class AuthenticationServiceImplTest {
         service().confirmToken("registration-token");
 
         assertTrue(profile.getEnabled());
+        assertNotNull(profile.getEmailConfirmedAt());
         verify(pilotEventService).recordRegistrationCompleted(profile);
+    }
+
+    @Test
+    void usernamesAreMadeFromTheNameWhenLeftEmpty() {
+        when(profileRepository.findUserByUsernameIgnoreCase("ruisilva")).thenReturn(Optional.of(new Profile()));
+        when(profileRepository.findUserByUsernameIgnoreCase("ruisilva2")).thenReturn(Optional.empty());
+        assertEquals("ruisilva2", service().suggestUsername("Rúí Silva", "x@example.test"));
+        when(profileRepository.findUserByUsernameIgnoreCase("ze.maria")).thenReturn(Optional.empty());
+        assertEquals("ze.maria", service().suggestUsername(null, "ze.maria@example.test"));
     }
 
     @Test

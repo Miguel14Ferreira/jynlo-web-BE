@@ -475,11 +475,14 @@ public class AuthenticationServiceImpl implements AuthenticationService {
     public void signUpProfile(RegistrationRequest request, MultipartFile photo, String cohort) {
         ProfileDTO profileDTO = new ProfileDTO();
         profileDTO.setUserId(generateUserId());
-        profileDTO.setUsername(request.username().trim());
+        // The username is optional at sign-up: made from the name (or email) and changeable later.
+        profileDTO.setUsername(request.username() == null || request.username().isBlank()
+                ? suggestUsername(request.nickname(), request.email())
+                : request.username().trim());
         profileDTO.setPassword(passwordHashService.encode(request.password()));
         profileDTO.setNickname(trimToNull(request.nickname()));
         profileDTO.setDateOfBirth(request.dateOfBirth());
-        profileDTO.setCountry(request.country().trim());
+        profileDTO.setCountry(request.country() == null || request.country().isBlank() ? "Portugal" : request.country().trim());
         profileDTO.setIndicativePhone(trimToNull(request.indicativePhone()));
         profileDTO.setPhone(trimToNull(request.phone()));
         profileDTO.setGender(trimToNull(request.gender()));
@@ -497,6 +500,8 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         profileDTO.setProfilePicUrl(null);
 
         Profile profile = profileMapper.toEntity(profileDTO);
+        // Usable straight away: the email is confirmed later (creating games and receiving payments wait for it).
+        profile.setEnabled(true);
         profile.setTermsAcceptedAt(Instant.now());
         profile.setTermsVersion(TERMS_VERSION);
         profile.setPrivacyVersion(PRIVACY_VERSION);
@@ -510,6 +515,18 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         } else {
             sendSignUpEmail(profileDTO, request.returnSessionId(), request.returnCommunityId(), savedProfile.getAppLanguage());
         }
+    }
+
+    /** «Rui Silva» → «ruisilva», «ruisilva2», … (letters, digits, dot, underscore; 3 to 30 characters). */
+    String suggestUsername(String name, String email) {
+        String base = name == null || name.isBlank() ? (email == null ? "" : email.split("@")[0]) : name;
+        base = java.text.Normalizer.normalize(base, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "")
+                .toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9._]", "");
+        if (base.length() < 3) base = "jogador" + base;
+        if (base.length() > 24) base = base.substring(0, 24);
+        String candidate = base;
+        for (int i = 2; i < 10_000 && profileRepository.findUserByUsernameIgnoreCase(candidate).isPresent(); i++) candidate = base + i;
+        return candidate;
     }
 
     private String trimToNull(String value) {
@@ -603,7 +620,7 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         }
         Profile profile = found.get();
 
-        if (Boolean.TRUE.equals(profile.getEnabled())) {
+        if (profile.getEmailConfirmedAt() != null) {
             log.info("Registration confirmation resend skipped: {} is already confirmed", profile.getUsername());
             return;
         }
@@ -735,6 +752,7 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         confirmationTokenService.saveConfirmationToken(confirmationToken);
         Profile profile = profileRepository.findUserByUsername(confirmationToken.getProfile()).orElseThrow(() -> new UserNotFoundException(NO_USER_FOUND_BY_USERNAME));
         profile.setEnabled(true);
+        if (profile.getEmailConfirmedAt() == null) profile.setEmailConfirmedAt(Instant.now());
         Profile saved = profileRepository.save(profile);
         pilotEventService.recordRegistrationCompleted(saved);
     }
