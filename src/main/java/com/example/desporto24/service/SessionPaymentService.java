@@ -600,6 +600,18 @@ public class SessionPaymentService {
         } catch (RuntimeException ignored) { /* best effort */ }
     }
 
+    /** Organiser: a player's place was paid by Jynlo; Jynlo transfers the amount at the end of the month. */
+    public void notifyFreeGameUsed(Profile organiser, Profile player, Long sessionId, int cents) {
+        try {
+            Session session = sessions.findById(sessionId).orElse(null);
+            if (session == null || organiser == null) return;
+            notify(organiser, session, "Um jogo por conta da Jynlo",
+                    "O lugar de @" + player.getUsername() + " no jogo de " + sport(session) + " foi pago pela Jynlo. "
+                            + "Transferimos-te " + amountLabel(java.math.BigDecimal.valueOf(cents, 2))
+                            + " no fim do mês. Diz-nos onde queres receber em Pagamentos na app.", null);
+        } catch (RuntimeException ignored) { /* best effort */ }
+    }
+
     /** Some refunds could not be made automatically: the organiser does them from the payments list. */
     public void notifyRefundsFailed(Long sessionId, int failed) {
         try {

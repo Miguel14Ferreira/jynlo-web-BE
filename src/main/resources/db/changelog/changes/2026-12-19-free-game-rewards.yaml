@@ -19,3 +19,18 @@ databaseChangeLog:
               );
               CREATE INDEX IF NOT EXISTS ix_free_game_reward_profile ON desporto24.free_game_reward (profile_id);
               CREATE INDEX IF NOT EXISTS ix_free_game_reward_created ON desporto24.free_game_reward (created_at);
+  - changeSet:
+      id: 2026-12-19-organiser-payout-details
+      author: jynlo
+      comment: Where an organiser wants to receive Jynlo's monthly reimbursement of free games (MB WAY or IBAN).
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: |-
+              CREATE TABLE IF NOT EXISTS desporto24.organiser_payout_details (
+                profile_id BIGINT PRIMARY KEY REFERENCES desporto24.profile(id) ON DELETE CASCADE,
+                mbway_phone VARCHAR(16),
+                iban VARCHAR(40),
+                iban_holder VARCHAR(80),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+              );

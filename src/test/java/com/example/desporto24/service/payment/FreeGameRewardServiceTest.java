@@ -75,4 +75,16 @@ class FreeGameRewardServiceTest {
         assertFalse(service(j).coverIfAvailable(7, 1, 2, 3L, 400));
         verify(j, never()).update(contains("free_game_reward"), any(Object[].class));
     }
+
+    @Test
+    void payoutDetailsAreValidatedBeforeSaving() {
+        JdbcTemplate j = jdbc(0, 0, 0, 0, false, 90);
+        FreeGameRewardService s = service(j);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> s.savePayout("ana", new FreeGameRewardService.PayoutRequest("MBWAY", "12345", null, null)));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> s.savePayout("ana", new FreeGameRewardService.PayoutRequest("TRANSFER", null, "PT50000000000000000000000", "Ana")));
+        s.savePayout("ana", new FreeGameRewardService.PayoutRequest("MBWAY", "912 345 678", null, null));
+        verify(j).update(contains("organiser_payout_details"), eq(7L), eq("912345678"), isNull(), isNull());
+    }
 }

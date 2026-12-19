@@ -149,7 +149,7 @@ public class FreeGameRewardService {
 
     public record Item(long id, long sessionId, String player, int amountCents, Instant createdAt, Instant reimbursedAt) {}
     public record OrganiserDue(String organiser, String fullName, String email, int games, int totalCents,
-                               int pendingCents, List<Item> items) {}
+                               int pendingCents, List<Item> items, PayoutDetails payout) {}
     public record Month(String month, int totalCents, int pendingCents, int capCents, List<OrganiserDue> organisers) {}
 
     public Month month(YearMonth month) {
@@ -183,7 +183,7 @@ public class FreeGameRewardService {
             }
             Map<String, Object> first = entry.getValue().get(0);
             organisers.add(new OrganiserDue(entry.getKey(), (String) first.get("full_name"), (String) first.get("email"),
-                    items.size(), sum, open, items));
+                    items.size(), sum, open, items, payoutOf(entry.getKey())));
             total += sum;
             pending += open;
         }
@@ -203,4 +203,58 @@ public class FreeGameRewardService {
     }
 
     static LocalDate today() { return LocalDate.now(LISBON); }
+
+    // ---------- Where the organiser receives the reimbursement ----------
+
+    public record PayoutDetails(String method, String mbwayPhone, String iban, String ibanHolder) {}
+    public record PayoutRequest(String method, String mbwayPhone, String iban, String ibanHolder) {}
+
+    /** The organiser's own details, plus what Jynlo still owes them. */
+    public record MyPayout(PayoutDetails details, int owedCents) {}
+
+    public MyPayout myPayout(String username) {
+        Long id = profileId(username);
+        if (id == null) return new MyPayout(null, 0);
+        Integer owed = jdbc.queryForObject("select coalesce(sum(amount_cents), 0) from desporto24.free_game_reward"
+                + " where organiser_profile_id = ? and reimbursed_at is null", Integer.class, id);
+        return new MyPayout(payoutOf(id), owed == null ? 0 : owed);
+    }
+
+    @Transactional
+    public MyPayout savePayout(String username, PayoutRequest request) {
+        Long id = profileId(username);
+        if (id == null || request == null) throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.BAD_REQUEST, "Pedido inválido");
+        String phone = null, iban = null, holder = null;
+        if ("MBWAY".equals(request.method())) {
+            phone = com.example.desporto24.service.SessionPaymentService.normalisePhone(request.mbwayPhone() == null ? "" : request.mbwayPhone());
+        } else if ("TRANSFER".equals(request.method())) {
+            iban = Iban.normalise(request.iban());
+            holder = Iban.holder(request.ibanHolder());
+        } else {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Escolhe MB WAY ou transferência");
+        }
+        jdbc.update("""
+                insert into desporto24.organiser_payout_details (profile_id, mbway_phone, iban, iban_holder, updated_at)
+                values (?, ?, ?, ?, now())
+                on conflict (profile_id) do update set mbway_phone = excluded.mbway_phone, iban = excluded.iban,
+                  iban_holder = excluded.iban_holder, updated_at = now()
+                """, id, phone, iban, holder);
+        return myPayout(username);
+    }
+
+    private PayoutDetails payoutOf(String username) {
+        Long id = profileId(username);
+        return id == null ? null : payoutOf(id);
+    }
+
+    private PayoutDetails payoutOf(long profileId) {
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "select mbway_phone, iban, iban_holder from desporto24.organiser_payout_details where profile_id = ?", profileId);
+        if (rows.isEmpty()) return null;
+        Map<String, Object> r = rows.get(0);
+        String phone = (String) r.get("mbway_phone");
+        return new PayoutDetails(phone != null ? "MBWAY" : "TRANSFER", phone, (String) r.get("iban"), (String) r.get("iban_holder"));
+    }
 }

@@ -154,7 +154,10 @@ public class OnlinePaymentService {
         String back = siteUrl + (returnPath == null ? "/menu/events/" + sessionId : safePath(returnPath));
         FreeGameRewardService rewards = freeGames == null ? null : freeGames.getIfAvailable();
         if (rewards != null && rewards.coverIfAvailable(actor.getId(), sessionId, mine.getId(), organiser.getId(), cents)) {
-            if (sessionPayments != null) sessionPayments.notifyIfAllPaid(sessionId);
+            if (sessionPayments != null) {
+                sessionPayments.notifyIfAllPaid(sessionId);
+                sessionPayments.notifyFreeGameUsed(organiser, actor, sessionId, cents);
+            }
             return new Link(back + (back.contains("?") ? "&" : "?") + "pagamento=jynlo");
         }
         Map<String, String> metadata = new LinkedHashMap<>();

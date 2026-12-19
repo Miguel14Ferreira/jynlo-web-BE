@@ -23,6 +23,17 @@ public class FreeGameRewardController {
         return rewards.progress(auth.getName());
     }
 
+    /** Organiser: where Jynlo sends the reimbursement of free games played in their games. */
+    @GetMapping("/api/payments/payout-details")
+    public FreeGameRewardService.MyPayout myPayout(Authentication auth) {
+        return rewards.myPayout(auth.getName());
+    }
+
+    @PutMapping("/api/payments/payout-details")
+    public FreeGameRewardService.MyPayout savePayout(Authentication auth, @RequestBody FreeGameRewardService.PayoutRequest body) {
+        return rewards.savePayout(auth.getName(), body);
+    }
+
     @GetMapping("/api/admin/free-games")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     public FreeGameRewardService.Month month(@RequestParam(required = false) String month) {
