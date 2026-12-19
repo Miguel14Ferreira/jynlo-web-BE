@@ -66,7 +66,5 @@ public enum NotificationType {
     /** A spot opened in a game near the recipient's circle: the first to join gets it. */
     SESSION_SPOT_OPEN,
     /** The organiser confirmed (or changed) the teams of a game: each player sees their team. */
-    SESSION_TEAMS_READY,
-    /** Sunday afternoon: the recipient has a weekly playing streak and has not played this week yet. */
-    WEEKLY_STREAK
+    SESSION_TEAMS_READY
 }

@@ -708,5 +708,3 @@ databaseChangeLog:
       file: db/changelog/changes/2026-12-19-profile-email-confirmed.yaml
   - include:
       file: db/changelog/changes/2026-12-19-purge-store-robots.yaml
-  - include:
-      file: db/changelog/changes/2026-12-19-weekly-streak-notification.yaml
