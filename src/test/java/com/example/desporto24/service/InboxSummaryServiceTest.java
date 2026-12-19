@@ -583,4 +583,40 @@ class InboxSummaryServiceTest {
         when(chatService.getChatInfo("ana", "bea")).thenThrow(new AccessDeniedException("blocked"));
         assertEquals(0L, service.unreadTotal("ana"));
     }
+
+    @Test
+    void unreadTotalOnlyChecksDirectChatsTheBulkQueryFoundWithNewMessages() {
+        actor();
+        var jdbc = org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "jdbc", jdbc);
+        when(jdbc.queryForList(anyString(), eq(String.class), any(), any())).thenReturn(List.of("bea"));
+        when(chats.findConversationPeers(eq("ana"), any(Pageable.class))).thenReturn(List.of("Bea", "Rui"));
+        when(profiles.findUserByUsernameIgnoreCase("bea")).thenReturn(Optional.of(profile(2, "Bea")));
+        Chat last = new Chat("Bea", "ana", "Olá", "", Date.from(Instant.parse("2026-11-21T08:00:00Z")));
+        last.setId(45L);
+        when(chats.findConversationPage(eq("ana"), eq("Bea"), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(last)));
+        when(chats.countUnread("ana", "Bea", 0L)).thenReturn(3L);
+
+        assertEquals(3L, service.unreadTotal("ana"));
+        // Rui has nothing new: none of the per-chat queries run for him.
+        verify(chats, never()).findConversationPage(eq("ana"), eq("Rui"), any(Pageable.class));
+        verify(chatService, never()).getChatInfo("ana", "Rui");
+    }
+
+    @Test
+    void unreadTotalFallsBackToCheckingEveryChatWhenTheBulkQueryFails() {
+        actor();
+        var jdbc = org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "jdbc", jdbc);
+        when(jdbc.queryForList(anyString(), eq(String.class), any(), any()))
+                .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("down"));
+        when(chats.findConversationPeers(eq("ana"), any(Pageable.class))).thenReturn(List.of("Bea"));
+        when(profiles.findUserByUsernameIgnoreCase("bea")).thenReturn(Optional.of(profile(2, "Bea")));
+        Chat last = new Chat("Bea", "ana", "Olá", "", Date.from(Instant.parse("2026-11-21T08:00:00Z")));
+        last.setId(45L);
+        when(chats.findConversationPage(eq("ana"), eq("Bea"), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(last)));
+        when(chats.countUnread("ana", "Bea", 0L)).thenReturn(2L);
+
+        assertEquals(2L, service.unreadTotal("ana"));
+    }
 }

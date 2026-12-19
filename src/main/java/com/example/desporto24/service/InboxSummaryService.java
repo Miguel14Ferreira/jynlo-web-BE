@@ -61,6 +61,9 @@ public class InboxSummaryService {
     private final ApplicationEventPublisher events;
     private final com.example.desporto24.repository.PrivateGroupMemberRepository groupMembers;
     private final com.example.desporto24.repository.PrivateGroupMessageRepository groupMessages;
+    /** Optional so older tests can build the service: one query that finds direct chats with something unread. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ConversationNotificationMuteService mutes;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -141,12 +144,16 @@ public class InboxSummaryService {
                     com.example.desporto24.model.team.SportsTeamMember.Status.ACTIVE)
                     .forEach(m -> { if (m.getTeam() != null) refs.add("team:" + m.getTeam().getId()); });
         }
+        // Speed: a direct chat with nothing newer than the read cursor counts 0 whatever the permission checks say,
+        // so only chats the single query below finds with new messages go through the full (slower) check.
+        java.util.Set<String> directWithNew = directChatsWithNewMessages(actor);
         long total = 0;
         int counted = 0;
         for (String ref : refs) {
             if (++counted > MAX_COUNTED_CONVERSATIONS) break;
             String kind = ref.substring(0, ref.indexOf(':'));
             String key = ref.substring(ref.indexOf(':') + 1);
+            if (directWithNew != null && "direct".equals(kind) && !directWithNew.contains(key)) continue;
             if (mutes != null && mutes.muted(actor.getUsername(), kind, key)) continue;
             try {
                 total += Math.max(0, summary(actor, kind, key).unreadCount());
@@ -155,6 +162,24 @@ public class InboxSummaryService {
             }
         }
         return total;
+    }
+
+    /**
+     * Peers (lower-case, as conversation keys) who sent this person messages newer than their read cursor.
+     * Null when the query is unavailable: then every chat is checked the slow way, as before.
+     */
+    java.util.Set<String> directChatsWithNewMessages(Profile actor) {
+        if (jdbc == null || actor.getId() == null || actor.getUsername() == null) return null;
+        try {
+            return new java.util.HashSet<>(jdbc.queryForList(
+                    "select distinct lower(trim(c.username1)) from desporto24.chat c"
+                            + " left join desporto24.chat_read_cursor r on r.profile_id = ? and r.conversation_kind = 'direct'"
+                            + " and r.conversation_key = lower(trim(c.username1))"
+                            + " where c.username2 = ? and c.id > coalesce(r.last_read_message_id, 0)",
+                    String.class, actor.getId(), actor.getUsername()));
+        } catch (org.springframework.dao.DataAccessException failed) {
+            return null;
+        }
     }
 
     /**

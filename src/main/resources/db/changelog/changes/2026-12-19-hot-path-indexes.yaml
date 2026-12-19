@@ -1,0 +1,18 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-19-hot-path-indexes
+      author: jynlo
+      comment: >
+        Indexes for the requests the app makes on every open (unread badge, inbox, my games). The direct chat table had
+        no index on the people in a conversation, so every chat lookup read the whole table. IF NOT EXISTS: harmless
+        where an equivalent index already exists.
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: |-
+              CREATE INDEX IF NOT EXISTS ix_chat_recipient_id ON desporto24.chat (username2, id);
+              CREATE INDEX IF NOT EXISTS ix_chat_pair_date ON desporto24.chat (username1, username2, date);
+              CREATE INDEX IF NOT EXISTS ix_session_message_session_id ON desporto24.session_message (session_id, id);
+              CREATE INDEX IF NOT EXISTS ix_session_participant_profile_state ON desporto24.session_participant (profile_id, state);
+              CREATE INDEX IF NOT EXISTS ix_community_member_profile ON desporto24.community_member (profile_id);
+              CREATE INDEX IF NOT EXISTS ix_session_perfil ON desporto24.session (perfil_id);

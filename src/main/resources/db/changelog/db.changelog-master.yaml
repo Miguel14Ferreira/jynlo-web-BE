@@ -712,3 +712,5 @@ databaseChangeLog:
       file: db/changelog/changes/2026-12-19-free-game-rewards.yaml
   - include:
       file: db/changelog/changes/2026-12-19-push-channels.yaml
+  - include:
+      file: db/changelog/changes/2026-12-19-hot-path-indexes.yaml
