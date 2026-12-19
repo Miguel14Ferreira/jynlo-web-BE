@@ -265,6 +265,14 @@ public class OnlinePaymentService {
         if (paymentIntentId != null && !paymentIntentId.isBlank()) row.setPaymentIntentId(paymentIntentId);
         onlinePayments.save(row);
         if (row.getGuestRequestId() != null) {
+            // The place was already freed (did not pay in time, or cancelled): give the money back.
+            var guest = guestRequests == null ? null : guestRequests.findById(row.getGuestRequestId()).orElse(null);
+            if (guest != null && guest.getStatus() == com.example.desporto24.model.session.SessionGuestRequest.State.CANCELLED) {
+                try { refund(row); } catch (RuntimeException e) {
+                    log.warn("Refund of {} for a released guest place failed: {}", row.getCheckoutSessionId(), e.getMessage());
+                }
+                return;
+            }
             markGuest(row.getGuestRequestId(), now);
             if (sessionPayments != null) sessionPayments.notifyIfAllPaid(row.getSessionId());
             return;
@@ -441,6 +449,29 @@ public class OnlinePaymentService {
             }
         } catch (ResponseStatusException ignored) {
             // Keep the last known state if Stripe cannot be reached.
+        }
+    }
+
+    /** Minutes a guest without an account has to pay their place in a game paid in the app. */
+    public static final java.time.Duration GUEST_PAY_WINDOW = java.time.Duration.ofMinutes(15);
+
+    /**
+     * A guest without an account can pay this game in the app right now: in-app payments on, the
+     * game is paid in the app, has a price, and the organiser's Stripe account takes payments.
+     * Only then is paying straight away required (otherwise they could not, and would lose the place).
+     */
+    @Transactional(readOnly = true)
+    public boolean guestsMustPayNow(Session session) {
+        try {
+            if (session == null || session.getId() == null || !stripe.enabled()) return false;
+            var setup = setups.findById(session.getId()).orElse(null);
+            if (setup == null || !SessionPaymentService.ONLINE.equals(setup.getMethod())) return false;
+            if (cents(session.getPriceAmount()) < 50) return false;
+            Profile organiser = session.getProfile();
+            StripeConnectedAccount account = organiser == null ? null : current(organiser.getUsername()).orElse(null);
+            return account != null && account.isChargesEnabled();
+        } catch (RuntimeException e) {
+            return false;
         }
     }
 

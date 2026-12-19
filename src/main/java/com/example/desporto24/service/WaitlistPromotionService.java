@@ -92,6 +92,9 @@ public class WaitlistPromotionService {
         return promoted;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.beans.factory.ObjectProvider<com.example.desporto24.service.payment.OnlinePaymentService> onlinePayments;
+
     /** The oldest guest on the waiting list takes a freed place (no account needed). */
     private void promoteNextGuest(Session session, Instant now) {
         if (guestRequests == null) return;
@@ -102,6 +105,10 @@ public class WaitlistPromotionService {
                 .stream().findFirst().ifPresent(guest -> {
                     guest.setStatus(com.example.desporto24.model.session.SessionGuestRequest.State.APPROVED);
                     guest.setReviewedAt(now);
+                    // Paid in the app: the promoted guest pays within 15 minutes, like a new guest.
+                    var payments = onlinePayments == null ? null : onlinePayments.getIfAvailable();
+                    if (guest.getLinkedProfile() == null && payments != null && payments.guestsMustPayNow(session))
+                        guest.setPayBy(now.plus(com.example.desporto24.service.payment.OnlinePaymentService.GUEST_PAY_WINDOW));
                     guestRequests.save(guest);
                     int external = session.getExternalConfirmedParticipants() == null ? 0
                             : session.getExternalConfirmedParticipants();

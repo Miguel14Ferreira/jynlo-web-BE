@@ -1,0 +1,9 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-19-guest-pay-by
+      author: jynlo
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: |-
+              ALTER TABLE desporto24.session_guest_request ADD COLUMN IF NOT EXISTS pay_by TIMESTAMP WITH TIME ZONE;

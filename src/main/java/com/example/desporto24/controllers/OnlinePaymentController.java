@@ -16,6 +16,13 @@ public class OnlinePaymentController {
     public record OnboardingRequest(String returnPath) {}
 
     /** Games the signed-in player can pay now (feed card «Tens jogos por pagar»). */
+    /** Before creating a game: games paid in the app still owed (creating waits until they are paid). */
+    @GetMapping("/api/payments/unpaid-check")
+    public com.example.desporto24.service.SessionPaymentService.UnpaidCheck unpaidCheck(
+            org.springframework.security.core.Authentication auth) {
+        return sessionPayments.unpaidCheck(auth.getName(), java.time.Instant.now());
+    }
+
     @GetMapping("/api/payments/due")
     public java.util.List<com.example.desporto24.service.SessionPaymentService.DuePayment> due(
             org.springframework.security.core.Authentication auth) {

@@ -328,7 +328,7 @@ class SessionPaymentServiceTest {
     }
 
     @Test
-    void owingAnInAppPaymentBlocksTheSameOrganisersNextGameOnly() {
+    void owingAnInAppPaymentBlocksJoiningAndCreatingGames() {
         setup = new SessionPaymentSetup();
         setup.setSessionId(7L);
         setup.setMethod("ONLINE");
@@ -351,9 +351,11 @@ class SessionPaymentServiceTest {
         assertTrue(service.unpaidCheck(8L, "rui", java.time.Instant.now()).blocked());
         var ex = assertThrows(ResponseStatusException.class, () -> service.requireNothingOwed(8L, "rui"));
         assertTrue(ex.getReason().contains("Futsal, 4,00 €"), ex.getReason());
-        var other = service.unpaidCheck(9L, "rui", java.time.Instant.now());
-        assertFalse(other.blocked(), "another organiser only warns");
-        assertEquals(1, other.others().size());
+        // Any organiser: no sign-ups anywhere, and no creating games, until it is paid.
+        assertTrue(service.unpaidCheck(9L, "rui", java.time.Instant.now()).blocked());
+        assertTrue(service.unpaidCheck("rui", java.time.Instant.now()).blocked());
+        var create = assertThrows(ResponseStatusException.class, () -> service.requireNothingOwedToCreate("rui"));
+        assertTrue(create.getReason().contains("criares jogos"), create.getReason());
 
         // Under a day since the payment opened: not yet.
         past.setGameDate(new java.util.Date(System.currentTimeMillis() - 3 * 3_600_000L));

@@ -120,26 +120,35 @@ public class SessionPaymentService {
     /** How long an in-app payment may stay open before it holds back new sign-ups. */
     public static final java.time.Duration UNPAID_GRACE = java.time.Duration.ofHours(24);
 
-    /**
-     * Games paid in the app that this player still owes: payment open for more than a day,
-     * they played, not paid, not refunded. {@code blocking} are owed to the same organiser or
-     * community as {@code target} (no sign-up there until paid); {@code others} only warn.
-     */
+    /** Games paid in the app still owed ({@code blocking}); {@code others} is kept empty for older apps. */
     public record UnpaidCheck(List<DuePayment> blocking, List<DuePayment> others) {
         public boolean blocked() { return !blocking.isEmpty(); }
     }
 
     @Transactional(readOnly = true)
     public UnpaidCheck unpaidCheck(Long targetSessionId, String username, Instant now) {
-        Session target = sessions.findById(targetSessionId).orElse(null);
+        return new UnpaidCheck(owedInApp(username, targetSessionId, now), List.of());
+    }
+
+    /** Before creating a game: the same games owed (paying them is what unblocks it). */
+    @Transactional(readOnly = true)
+    public UnpaidCheck unpaidCheck(String username, Instant now) {
+        return new UnpaidCheck(owedInApp(username, null, now), List.of());
+    }
+
+    /**
+     * Games paid in the app that this player still owes: payment open for more than a day, they played,
+     * not paid, not refunded. Until they are paid the player cannot join or create games (the rest of the app works).
+     */
+    private List<DuePayment> owedInApp(String username, Long exceptSessionId, Instant now) {
         Profile me = profiles.findUserByUsername(username).orElse(null);
-        if (target == null || me == null) return new UnpaidCheck(List.of(), List.of());
-        List<DuePayment> blocking = new java.util.ArrayList<>(), others = new java.util.ArrayList<>();
+        if (me == null) return List.of();
+        List<DuePayment> owed = new java.util.ArrayList<>();
         Instant oldest = now.minus(java.time.Duration.ofDays(60));
         for (SessionParticipant p : participants.findByProfileIdAndStateOrderByJoinedAtAsc(
                 me.getId(), com.example.desporto24.enumeration.ParticipantState.ACTIVE)) {
             Session s = p.getSession();
-            if (s == null || s.getId() == null || s.getId().equals(targetSessionId) || s.getGameDate() == null) continue;
+            if (s == null || s.getId() == null || s.getId().equals(exceptSessionId) || s.getGameDate() == null) continue;
             if (isOrganiser(s, me) || !played(p)) continue;
             if (s.getStatus() == com.example.desporto24.enumeration.SessionStatus.CANCELLED) continue;
             if (s.getPriceAmount() == null || s.getPriceAmount().signum() <= 0) continue;
@@ -152,23 +161,27 @@ public class SessionPaymentService {
             if (row != null && (row.getClaimedAt() != null || row.getConfirmedAt() != null)) continue;
             if (onlineRows != null && !onlineRows.findByParticipantIdAndStatus(p.getId(),
                     com.example.desporto24.model.payment.SessionOnlinePayment.Status.REFUNDED).isEmpty()) continue;
-            DuePayment owed = new DuePayment(s.getId(), s.getSport(), start, s.getPriceAmount(), ONLINE, null);
-            boolean sameOrganiser = s.getProfile() != null && target.getProfile() != null
-                    && s.getProfile().getId() != null && s.getProfile().getId().equals(target.getProfile().getId());
-            boolean sameCommunity = s.getCommunity() != null && target.getCommunity() != null
-                    && s.getCommunity().getId() != null && s.getCommunity().getId().equals(target.getCommunity().getId());
-            (sameOrganiser || sameCommunity ? blocking : others).add(owed);
+            owed.add(new DuePayment(s.getId(), s.getSport(), start, s.getPriceAmount(), ONLINE, null));
         }
-        return new UnpaidCheck(blocking, others);
+        return owed;
     }
 
-    /** Join guard: owing an in-app payment to this organiser or community holds back the sign-up. */
+    /** Join guard: owing an in-app payment holds back the sign-up. */
     public void requireNothingOwed(Long targetSessionId, String username) {
-        UnpaidCheck check = unpaidCheck(targetSessionId, username, Instant.now());
-        if (!check.blocked()) return;
-        DuePayment first = check.blocking().getFirst();
-        throw new ResponseStatusException(HttpStatus.CONFLICT, "Tens um jogo por pagar (" + (first.sport() == null || first.sport().isBlank() ? "jogo" : first.sport().strip())
-                + ", " + amountLabel(first.amount()) + "). Paga-o primeiro para te inscreveres nos jogos deste grupo.");
+        refuseIfOwed(owedInApp(username, targetSessionId, Instant.now()), "te inscreveres noutros jogos");
+    }
+
+    /** Create guard: owing an in-app payment holds back creating games. */
+    public void requireNothingOwedToCreate(String username) {
+        refuseIfOwed(owedInApp(username, null, Instant.now()), "criares jogos");
+    }
+
+    private void refuseIfOwed(List<DuePayment> owed, String what) {
+        if (owed.isEmpty()) return;
+        DuePayment first = owed.getFirst();
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "Tens um jogo por pagar ("
+                + (first.sport() == null || first.sport().isBlank() ? "jogo" : first.sport().strip())
+                + ", " + amountLabel(first.amount()) + "). Paga-o primeiro para " + what + ".");
     }
 
     @Transactional(readOnly = true)

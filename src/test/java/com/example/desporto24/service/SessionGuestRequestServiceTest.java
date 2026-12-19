@@ -73,6 +73,41 @@ class SessionGuestRequestServiceTest {
                 new SessionGuestRequestService.GuestRequestInput(secret,null,"Sem Conta","")).status());
     }
 
+    @Test void guestsWithoutAnAccountInOnlineGamesPayWithin15MinutesOrLoseThePlace() {
+        session.setCommunity(null);
+        var online=mock(com.example.desporto24.service.payment.OnlinePaymentService.class);
+        when(online.guestsMustPayNow(session)).thenReturn(true);
+        org.springframework.test.util.ReflectionTestUtils.setField(service,"onlinePayments",online);
+        var saved=new java.util.ArrayList<SessionGuestRequest>();
+        when(requests.saveAndFlush(any())).thenAnswer(i->{SessionGuestRequest r=i.getArgument(0);r.setId(90L);saved.add(r);return r;});
+        String secret=token();
+        Instant before=Instant.now();
+        service.request(7L,new SessionGuestRequestService.GuestRequestInput(secret,null,"Sem Conta",""));
+        SessionGuestRequest guest=saved.getLast();
+        assertNotNull(guest.getPayBy());
+        assertTrue(!guest.getPayBy().isBefore(before.plus(java.time.Duration.ofMinutes(15)).minusSeconds(1)));
+
+        guest.setSession(session);
+        when(requests.findById(90L)).thenReturn(Optional.of(guest));
+        when(requests.save(any())).thenAnswer(i->i.getArgument(0));
+        // Still within the time: nothing happens.
+        assertFalse(service.releaseUnpaidGuest(90L,Instant.now()));
+        // Time is up and not paid: the place is freed.
+        assertTrue(service.releaseUnpaidGuest(90L,guest.getPayBy().plusSeconds(1)));
+        assertEquals(SessionGuestRequest.State.CANCELLED,guest.getStatus());
+    }
+
+    @Test void paidOrAccountGuestsAreNeverReleased() {
+        var guest=new SessionGuestRequest();guest.setId(91L);guest.setSession(session);
+        guest.setStatus(SessionGuestRequest.State.APPROVED);guest.setPayBy(Instant.now().minusSeconds(60));
+        guest.setPaidConfirmedAt(Instant.now());
+        when(requests.findById(91L)).thenReturn(Optional.of(guest));
+        assertFalse(service.releaseUnpaidGuest(91L,Instant.now()));
+        guest.setPaidConfirmedAt(null);guest.setLinkedProfile(organizer);
+        assertFalse(service.releaseUnpaidGuest(91L,Instant.now()));
+        assertEquals(SessionGuestRequest.State.APPROVED,guest.getStatus());
+    }
+
     @Test void standaloneGameCanInviteWithoutAccountAndWithoutExposingCommunityRoster() {
         session.setCommunity(null);
         String secret=token();

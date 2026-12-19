@@ -9,6 +9,9 @@ public interface SessionGuestRequestRepository extends JpaRepository<SessionGues
     Optional<SessionGuestRequest> findBySessionIdAndNormalizedName(Long sessionId,String normalizedName);
     Optional<SessionGuestRequest> findBySessionIdAndReceiptHash(Long sessionId,String receiptHash);
     List<SessionGuestRequest> findBySessionIdOrderByCreatedAtAsc(Long sessionId);
+    /** Guests without an account whose time to pay ran out (games paid in the app). */
+    List<SessionGuestRequest> findTop50ByStatusAndPayByBeforeAndPaidConfirmedAtIsNullAndLinkedProfileIsNull(
+            SessionGuestRequest.State status, java.time.Instant before);
     List<SessionGuestRequest> findBySessionIdAndStatusOrderByCreatedAtAsc(
         Long sessionId,SessionGuestRequest.State status);
     long countBySessionIdAndStatus(Long sessionId,SessionGuestRequest.State status);

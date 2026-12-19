@@ -48,4 +48,7 @@ public class SessionGuestRequest {
     /** The organiser marked this player's share as received (players without an account pay in person or MB WAY). */
     @Column(name="paid_confirmed_at")
     private Instant paidConfirmedAt;
+    /** Games paid in the app: a guest without an account pays by this time or the place is freed. */
+    @Column(name="pay_by")
+    private Instant payBy;
 }

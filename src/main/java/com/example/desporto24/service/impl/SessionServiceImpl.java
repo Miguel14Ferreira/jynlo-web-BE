@@ -174,6 +174,8 @@ public class SessionServiceImpl implements SessionService {
     public SessionDetailResponse create(CreateSessionRequest request, MultipartFile photo, String username) {
         Profile creator = profileRepository.findUserByUsername(username)
                 .orElseThrow(() -> new UserNotFoundException(NO_USER_FOUND_BY_USERNAME));
+        // Owing a game paid in the app holds back creating games until it is paid.
+        if (unpaidGuard != null) unpaidGuard.ifAvailable(g -> g.requireNothingOwedToCreate(username));
 
         Community linkedCommunity = null;
         if (request.communityId() != null) {

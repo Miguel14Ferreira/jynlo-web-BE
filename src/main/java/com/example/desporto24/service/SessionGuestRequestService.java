@@ -402,6 +402,9 @@ public class SessionGuestRequestService {
         }
         request.setStatus(SessionGuestRequest.State.APPROVED);
         request.setReviewedAt(now);
+        // Paid in the app and no account: pay now (15 min) or the place is freed. Creating an account removes this.
+        if(onlinePayments!=null && onlinePayments.guestsMustPayNow(session))
+            request.setPayBy(now.plus(com.example.desporto24.service.payment.OnlinePaymentService.GUEST_PAY_WINDOW));
         requests.saveAndFlush(request);
         int external=session.getExternalConfirmedParticipants()==null?0:
                 session.getExternalConfirmedParticipants();
@@ -417,10 +420,16 @@ public class SessionGuestRequestService {
     @Transactional
     /** How a confirmed guest (no account) pays: shown on their invitation page, proven by the private receipt. */
     public record GuestPayment(java.math.BigDecimal priceAmount, String method, String mbwayPhone, boolean paid,
-                               java.time.Instant payOpensAt, String iban, String ibanHolder) {
+                               java.time.Instant payOpensAt, String iban, String ibanHolder,
+                               /** Games paid in the app, guest without an account: pay by this time or the place is freed. */
+                               java.time.Instant payBy) {
         public GuestPayment(java.math.BigDecimal priceAmount, String method, String mbwayPhone, boolean paid,
                             java.time.Instant payOpensAt) {
-            this(priceAmount, method, mbwayPhone, paid, payOpensAt, null, null);
+            this(priceAmount, method, mbwayPhone, paid, payOpensAt, null, null, null);
+        }
+        public GuestPayment(java.math.BigDecimal priceAmount, String method, String mbwayPhone, boolean paid,
+                            java.time.Instant payOpensAt, String iban, String ibanHolder) {
+            this(priceAmount, method, mbwayPhone, paid, payOpensAt, iban, ibanHolder, null);
         }
     }
 
@@ -517,7 +526,8 @@ public class SessionGuestRequestService {
         boolean online = SessionPaymentService.ONLINE.equals(method);
         return new GuestPayment(session.getPriceAmount(), method, phone, request.getPaidConfirmedAt() != null,
                 online ? null : SessionPaymentService.payOpensAt(session),
-                transfer ? setup.getIban() : null, transfer ? setup.getIbanHolder() : null);
+                transfer ? setup.getIban() : null, transfer ? setup.getIbanHolder() : null,
+                request.getPaidConfirmedAt() == null ? request.getPayBy() : null);
     }
 
     /** A confirmed guest pays their place in the app (Stripe); proven by the private receipt, no account. */
@@ -624,6 +634,8 @@ public class SessionGuestRequestService {
         session.setUpdatedAt(Instant.now());
         sessions.save(session);
         guest.setLinkedProfile(owner);
+        // With an account they pay from the start of the game, like everyone else.
+        guest.setPayBy(null);
         guest.setStatus(SessionGuestRequest.State.LINKED);
         requests.save(guest);
         return new LinkedReceipt("LINKED",owner.getUsername());
@@ -818,6 +830,42 @@ public class SessionGuestRequestService {
             throw conflict("Já não é possível cancelar esta presença");
         cancelApprovedLocked(sessionId,session,guest);
         return new GuestReceipt(receipt,"CANCELLED",guest.getDisplayName(),null);
+    }
+
+    /**
+     * A guest without an account did not pay in time (games paid in the app): the place is freed for
+     * the waiting list. Never while a payment they started may still be arriving, and never once the game started.
+     * Returns whether the place was freed.
+     */
+    @Transactional
+    public boolean releaseUnpaidGuest(Long guestId, Instant now) {
+        SessionGuestRequest found=requests.findById(guestId).orElse(null);
+        if(found==null||found.getSession()==null)return false;
+        Long sessionId=found.getSession().getId();
+        Session session=locked(sessionId);
+        SessionGuestRequest guest=requests.findById(guestId).orElse(null);
+        if(guest==null||guest.getStatus()!=SessionGuestRequest.State.APPROVED||guest.getPaidConfirmedAt()!=null
+                ||guest.getLinkedProfile()!=null||guest.getPayBy()==null||guest.getPayBy().isAfter(now))return false;
+        if(session.getStatus()==SessionStatus.CANCELLED||session.getStatus()==SessionStatus.COMPLETED
+                ||session.getGameDate()==null||!session.getGameDate().toInstant().isAfter(now)){
+            guest.setPayBy(null);requests.save(guest);return false;
+        }
+        if(onlineRows!=null && onlineRows.findByGuestRequestIdAndStatus(guestId,
+                com.example.desporto24.model.payment.SessionOnlinePayment.Status.PENDING).stream()
+                .anyMatch(r->r.getCreatedAt()!=null&&r.getCreatedAt().isAfter(now.minus(java.time.Duration.ofMinutes(30)))))
+            return false; // Paying right now: Stripe will confirm it.
+        cancelApprovedLocked(sessionId,session,guest);
+        return true;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.example.desporto24.repository.payment.SessionOnlinePaymentRepository onlineRows;
+
+    /** Guests whose time to pay ran out. */
+    @Transactional(readOnly = true)
+    public List<Long> unpaidGuestsDue(Instant now) {
+        return requests.findTop50ByStatusAndPayByBeforeAndPaidConfirmedAtIsNullAndLinkedProfileIsNull(
+                SessionGuestRequest.State.APPROVED, now).stream().map(SessionGuestRequest::getId).toList();
     }
 
     private void cancelApprovedLocked(Long sessionId,Session session,SessionGuestRequest guest) {
