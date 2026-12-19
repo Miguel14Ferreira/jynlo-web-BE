@@ -113,6 +113,12 @@ public class OnlinePaymentService {
     /** Player: opens Stripe's payment page (MB WAY or card) for their place in the game. */
     @Transactional
     public Link checkout(Long sessionId, String username) {
+        return checkout(sessionId, username, null);
+    }
+
+    /** Same, coming back to {@code returnPath} (e.g. the next game they wanted to join) when given. */
+    @Transactional
+    public Link checkout(Long sessionId, String username, String returnPath) {
         requireEnabled();
         Session session = sessions.findById(sessionId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sessão não encontrada"));
@@ -142,12 +148,13 @@ public class OnlinePaymentService {
         if (account == null || !account.isChargesEnabled()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "O organizador ainda não ativou os pagamentos na app.");
         }
-        String back = siteUrl + "/menu/events/" + sessionId;
+        String back = siteUrl + (returnPath == null ? "/menu/events/" + sessionId : safePath(returnPath));
         Map<String, String> metadata = new LinkedHashMap<>();
         metadata.put("jynlo_session_id", String.valueOf(sessionId));
         metadata.put("jynlo_participant_id", String.valueOf(mine.getId()));
         StripeClient.CheckoutLink link = stripe.checkout(account.getStripeAccountId(), cents,
-                "Jogo de " + sport(session) + " na Jynlo", back + "?pagamento=ok", back + "?pagamento=cancelado", metadata);
+                "Jogo de " + sport(session) + " na Jynlo", back + (back.contains("?") ? "&" : "?") + "pagamento=ok",
+                back + (back.contains("?") ? "&" : "?") + "pagamento=cancelado", metadata);
         SessionOnlinePayment row = new SessionOnlinePayment();
         row.setCheckoutSessionId(link.id());
         row.setSessionId(sessionId);

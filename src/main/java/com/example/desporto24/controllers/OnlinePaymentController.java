@@ -33,8 +33,9 @@ public class OnlinePaymentController {
     }
 
     @PostMapping("/api/sessions/{id}/payments/checkout")
-    public OnlinePaymentService.Link checkout(@PathVariable Long id, Authentication auth) {
-        return service.checkout(id, auth.getName());
+    public OnlinePaymentService.Link checkout(@PathVariable Long id,
+            @RequestBody(required = false) OnboardingRequest request, Authentication auth) {
+        return service.checkout(id, auth.getName(), request == null ? null : request.returnPath());
     }
 
     /** Organiser: refund one player's in-app payment. */
