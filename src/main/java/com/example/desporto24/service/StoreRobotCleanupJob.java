@@ -28,6 +28,7 @@ public class StoreRobotCleanupJob {
 
     private final JdbcTemplate jdbc;
     private final AccountDeletionService deletion;
+    private final CommunityManagementService communities;
 
     /** Shortly after start: honours a pending one-time request to remove every robot now. */
     @Scheduled(initialDelayString = "${jynlo.robots.purge-initial-delay-ms:120000}", fixedDelay = Long.MAX_VALUE)
@@ -69,6 +70,7 @@ public class StoreRobotCleanupJob {
         int deleted = 0;
         for (String username : usernames) {
             try {
+                if (!deleteRobotOnlyCommunities(username)) continue;
                 deletion.deleteMyAccount(username);
                 deleted++;
             } catch (RuntimeException failed) {
@@ -77,5 +79,32 @@ public class StoreRobotCleanupJob {
             }
         }
         return deleted;
+    }
+
+    /**
+     * A robot that created communities cannot be deleted until they are gone. Removes those it owns when
+     * nobody real is a member (every other member is also a robot). Returns false, keeping the robot, when
+     * one of its communities has a real member: that one is left alone and logged for a person to decide.
+     */
+    boolean deleteRobotOnlyCommunities(String username) {
+        List<java.util.Map<String, Object>> owned = jdbc.queryForList(
+                "select c.id, c.name,"
+                        + " (select count(*) from desporto24.community_member m"
+                        + "   join desporto24.profile p on p.id = m.profile_id"
+                        + "  where m.community_id = c.id and p.id <> c.owner_profile_id and p.review_account = false) as real_members"
+                        + " from desporto24.community c join desporto24.profile o on o.id = c.owner_profile_id"
+                        + " where lower(o.username) = lower(?)", username);
+        boolean allGone = true;
+        for (java.util.Map<String, Object> row : owned) {
+            long id = ((Number) row.get("id")).longValue();
+            long realMembers = ((Number) row.get("real_members")).longValue();
+            if (realMembers > 0) {
+                log.warn("JYNLO_STORE_ROBOT_COMMUNITY_HAS_REAL_MEMBERS communityId={} realMembers={}", id, realMembers);
+                allGone = false;
+                continue;
+            }
+            communities.deleteCommunity(id, username, (String) row.get("name"));
+        }
+        return allGone;
     }
 }

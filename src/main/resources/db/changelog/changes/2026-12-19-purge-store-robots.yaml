@@ -14,3 +14,11 @@ databaseChangeLog:
                 requested_at TIMESTAMPTZ NOT NULL DEFAULT now()
               );
               INSERT INTO desporto24.store_robot_purge_request (id) VALUES (1) ON CONFLICT DO NOTHING;
+  - changeSet:
+      id: 2026-12-19-purge-store-robots-communities
+      author: jynlo
+      comment: Second pass approved by Miguel on 19/12, now also removing communities only robots belong to.
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: INSERT INTO desporto24.store_robot_purge_request (id) VALUES (1) ON CONFLICT DO NOTHING;
