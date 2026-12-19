@@ -18,12 +18,16 @@ import java.util.UUID;
 public class MobilePushDeviceService {
     private final MobilePushDeviceRepository repository;
 
+    /** channels: the app creates the Android notification channels per kind (games, messages, calls…). */
     public record Registration(String deviceId, String expoPushToken, String platform, String language, Boolean callRinger,
-                               String voipToken) {
-        public Registration(String deviceId, String expoPushToken, String platform) { this(deviceId, expoPushToken, platform, null, null, null); }
-        public Registration(String deviceId, String expoPushToken, String platform, String language) { this(deviceId, expoPushToken, platform, language, null, null); }
+                               String voipToken, Boolean channels) {
+        public Registration(String deviceId, String expoPushToken, String platform) { this(deviceId, expoPushToken, platform, null, null, null, null); }
+        public Registration(String deviceId, String expoPushToken, String platform, String language) { this(deviceId, expoPushToken, platform, language, null, null, null); }
         public Registration(String deviceId, String expoPushToken, String platform, String language, Boolean callRinger) {
-            this(deviceId, expoPushToken, platform, language, callRinger, null);
+            this(deviceId, expoPushToken, platform, language, callRinger, null, null);
+        }
+        public Registration(String deviceId, String expoPushToken, String platform, String language, Boolean callRinger, String voipToken) {
+            this(deviceId, expoPushToken, platform, language, callRinger, voipToken, null);
         }
     }
 
@@ -81,6 +85,7 @@ public class MobilePushDeviceService {
         device.setPlatform(platform);
         device.setLanguage(language(registration.language()));
         device.setCallRinger("android".equals(platform) && Boolean.TRUE.equals(registration.callRinger()));
+        device.setChannels("android".equals(platform) && Boolean.TRUE.equals(registration.channels()));
         // Only kept when it looks like a real PushKit token; anything else clears it.
         device.setVoipToken("ios".equals(platform) && ApnsVoipSender.validToken(registration.voipToken())
                 ? registration.voipToken().toLowerCase(Locale.ROOT) : null);

@@ -148,7 +148,8 @@ public class MobilePushDeliveryService {
                     && ringIphone(device, event.relatedUsername())) continue;
             String[] text = "CALL_INCOMING".equals(event.category()) && preview != null
                     ? callText(event.relatedUsername(), device.getLanguage()) : preview;
-            deliver(device.getDeviceId(),device.getPushToken(), event.notificationId(), event.category(), device.getLanguage(), text, avatar, conv);
+            deliver(device.getDeviceId(),device.getPushToken(), event.notificationId(), event.category(), device.getLanguage(), text, avatar, conv,
+                    device.isChannels() ? channelFor(event.category()) : "jynlo-messages");
         }
     }
 
@@ -342,6 +343,25 @@ public class MobilePushDeliveryService {
     }
 
     private void deliver(String deviceId,String token, Long notificationId, String category, String language, String[] preview, String image, String conv) {
+        deliver(deviceId, token, notificationId, category, language, preview, image, conv, "jynlo-messages");
+    }
+
+    /** One Android channel per kind, so people choose sound and pop-ups per kind in the phone settings. */
+    static String channelFor(String category) {
+        if (category == null) return "jynlo-other";
+        if (category.startsWith("CALL_")) return "jynlo-calls";
+        if (category.startsWith("CHAT_") || "ADMIN_MESSAGE".equals(category)) return "jynlo-messages";
+        if (category.startsWith("PAYMENT")) return "jynlo-payments";
+        if (category.startsWith("SOCIAL_") || "LIVE_STARTED".equals(category)) return "jynlo-social";
+        if (category.startsWith("COMMUNITY_JOIN") || category.startsWith("TOURNAMENT_") || category.startsWith("TEAM_")
+                || "COMMUNITY_INVITE".equals(category)) return "jynlo-community";
+        if (category.startsWith("SESSION_") || category.startsWith("WAITLIST") || category.startsWith("AVAILABILITY")
+                || category.startsWith("ATTENDANCE") || "NEARBY_SESSION".equals(category)
+                || "COMMUNITY_SESSION_CREATED".equals(category)) return "jynlo-games";
+        return "jynlo-other";
+    }
+
+    private void deliver(String deviceId,String token, Long notificationId, String category, String language, String[] preview, String image, String conv, String channelId) {
         String[] text = preview != null ? preview : text(category, language);
         // Which conversation this alert belongs to, so reading it elsewhere can clear it from the phone (like WhatsApp).
         var data = new java.util.LinkedHashMap<String, Object>(Map.of("kind", "notification", "id", notificationId));
@@ -352,7 +372,7 @@ public class MobilePushDeliveryService {
                     "title", text[0],
                     "body", text[1],
                     "sound", "default",
-                    "channelId", "jynlo-messages",
+                    "channelId", channelId == null ? "jynlo-messages" : channelId,
                     "data", data
             ));
             if ("CALL_INCOMING".equals(category)) {

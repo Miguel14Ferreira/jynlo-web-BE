@@ -36,6 +36,10 @@ public class MobilePushDevice {
     @Column(name = "call_ringer", nullable = false)
     private boolean callRinger;
 
+    /** The app created one Android channel per kind of notification (jynlo-games, jynlo-calls…). */
+    @Column(name = "notification_channels", nullable = false)
+    private boolean channels;
+
     /** iPhone VoIP (PushKit) token: rings the native call screen through Apple directly. */
     @Column(name = "voip_token", length = 200)
     private String voipToken;

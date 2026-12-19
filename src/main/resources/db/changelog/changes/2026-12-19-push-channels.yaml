@@ -1,0 +1,8 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-19-push-channels
+      author: jynlo
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: ALTER TABLE desporto24.mobile_push_device ADD COLUMN IF NOT EXISTS notification_channels BOOLEAN NOT NULL DEFAULT FALSE;
