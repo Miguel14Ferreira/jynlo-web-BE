@@ -58,6 +58,9 @@ public class OnlinePaymentService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     @org.springframework.context.annotation.Lazy
     private com.example.desporto24.service.SessionPaymentService sessionPayments;
+    /** «Jogo por conta da Jynlo» (every N games paid in the app). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.beans.factory.ObjectProvider<FreeGameRewardService> freeGames;
 
     public OnlinePaymentService(StripeClient stripe, StripeConnectedAccountRepository accounts,
                                 SessionOnlinePaymentRepository onlinePayments, SessionRepository sessions,
@@ -149,6 +152,11 @@ public class OnlinePaymentService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "O organizador ainda não ativou os pagamentos na app.");
         }
         String back = siteUrl + (returnPath == null ? "/menu/events/" + sessionId : safePath(returnPath));
+        FreeGameRewardService rewards = freeGames == null ? null : freeGames.getIfAvailable();
+        if (rewards != null && rewards.coverIfAvailable(actor.getId(), sessionId, mine.getId(), organiser.getId(), cents)) {
+            if (sessionPayments != null) sessionPayments.notifyIfAllPaid(sessionId);
+            return new Link(back + (back.contains("?") ? "&" : "?") + "pagamento=jynlo");
+        }
         Map<String, String> metadata = new LinkedHashMap<>();
         metadata.put("jynlo_session_id", String.valueOf(sessionId));
         metadata.put("jynlo_participant_id", String.valueOf(mine.getId()));
@@ -286,6 +294,17 @@ public class OnlinePaymentService {
         if (payment.getConfirmedAt() == null) payment.setConfirmedAt(now);
         participantPayments.save(payment);
         if (sessionPayments != null) sessionPayments.notifyIfAllPaid(row.getSessionId());
+        announceFreeGameIfEarned(row);
+    }
+
+    private void announceFreeGameIfEarned(SessionOnlinePayment row) {
+        try {
+            FreeGameRewardService rewards = freeGames == null ? null : freeGames.getIfAvailable();
+            if (rewards == null || sessionPayments == null || row.getParticipantId() == null) return;
+            SessionParticipant p = participants.findById(row.getParticipantId()).orElse(null);
+            if (p == null || p.getProfile() == null) return;
+            if (rewards.justEarned(p.getProfile().getId())) sessionPayments.notifyFreeGameEarned(p.getProfile(), row.getSessionId());
+        } catch (RuntimeException ignored) { /* the payment itself is recorded */ }
     }
 
     /**

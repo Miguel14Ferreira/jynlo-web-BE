@@ -1,0 +1,21 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-19-free-game-rewards
+      author: jynlo
+      comment: Every 10 games played and paid in the app, Jynlo pays one game; Miguel reimburses the organiser monthly.
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: |-
+              CREATE TABLE IF NOT EXISTS desporto24.free_game_reward (
+                id BIGSERIAL PRIMARY KEY,
+                profile_id BIGINT NOT NULL REFERENCES desporto24.profile(id) ON DELETE CASCADE,
+                session_id BIGINT NOT NULL,
+                participant_id BIGINT NOT NULL UNIQUE,
+                organiser_profile_id BIGINT REFERENCES desporto24.profile(id) ON DELETE SET NULL,
+                amount_cents INT NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                reimbursed_at TIMESTAMPTZ
+              );
+              CREATE INDEX IF NOT EXISTS ix_free_game_reward_profile ON desporto24.free_game_reward (profile_id);
+              CREATE INDEX IF NOT EXISTS ix_free_game_reward_created ON desporto24.free_game_reward (created_at);

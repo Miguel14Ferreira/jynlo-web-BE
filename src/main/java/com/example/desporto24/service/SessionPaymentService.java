@@ -590,6 +590,16 @@ public class SessionPaymentService {
         } catch (RuntimeException ignored) { /* the refund itself already happened */ }
     }
 
+    /** The player completed a block of games paid in the app: their next in-app game is on Jynlo. */
+    public void notifyFreeGameEarned(Profile player, Long sessionId) {
+        try {
+            Session session = sessions.findById(sessionId).orElse(null);
+            if (session == null) return;
+            notify(player, session, "O teu próximo jogo é por conta da Jynlo",
+                    "Obrigado por jogares com a Jynlo. No próximo jogo com pagamento na app não pagas nada (até 5 €).", null);
+        } catch (RuntimeException ignored) { /* best effort */ }
+    }
+
     /** Some refunds could not be made automatically: the organiser does them from the payments list. */
     public void notifyRefundsFailed(Long sessionId, int failed) {
         try {
