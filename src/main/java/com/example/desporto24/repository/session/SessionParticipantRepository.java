@@ -30,6 +30,19 @@ public interface SessionParticipantRepository extends JpaRepository<SessionParti
     List<SessionParticipant> findBySessionIdAndStateOrderByJoinedAtAsc(
             Long sessionId, ParticipantState state);
 
+    /** Same as below, only games in a date window, with the game loaded in the same query (no query per game). */
+    @org.springframework.data.jpa.repository.Query("""
+            select p from SessionParticipant p join fetch p.session s
+            where p.profile.id = :profileId and p.state = :state
+              and s.gameDate >= :from and s.gameDate <= :to
+            order by p.joinedAt asc
+            """)
+    List<SessionParticipant> findByProfileAndStateWithGameBetween(
+            @org.springframework.data.repository.query.Param("profileId") Long profileId,
+            @org.springframework.data.repository.query.Param("state") com.example.desporto24.enumeration.ParticipantState state,
+            @org.springframework.data.repository.query.Param("from") java.util.Date from,
+            @org.springframework.data.repository.query.Param("to") java.util.Date to);
+
     List<SessionParticipant> findByProfileIdAndStateOrderByJoinedAtAsc(
             Long profileId, ParticipantState state);
 

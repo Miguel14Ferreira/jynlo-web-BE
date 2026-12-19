@@ -48,4 +48,31 @@ class MyLeagueServiceTest {
         assertThat(MyLeagueService.pick(community(), overview(true, List.of(row(1, "ana", 3, 1))), "tiago")).isNull();
         assertThat(MyLeagueService.pick(community(), overview(false, List.of(row(1, "tiago", 9, 3))), "tiago")).isNull();
     }
+
+    @Test
+    void repeatedRequestsWithinTwoMinutesReuseTheResult() {
+        var profiles = org.mockito.Mockito.mock(com.example.desporto24.repository.ProfileRepository.class);
+        var members = org.mockito.Mockito.mock(com.example.desporto24.repository.community.CommunityMemberRepository.class);
+        var competition = org.mockito.Mockito.mock(CommunityCompetitionService.class);
+        var me = new com.example.desporto24.model.Profile();
+        me.setId(1L);
+        org.mockito.Mockito.when(profiles.findUserByUsernameIgnoreCase("Tiago")).thenReturn(java.util.Optional.of(me));
+        var member = org.mockito.Mockito.mock(com.example.desporto24.model.community.CommunityMember.class);
+        org.mockito.Mockito.when(member.getCommunity()).thenReturn(community());
+        org.mockito.Mockito.when(members.findByProfileIdOrderByJoinedAtDesc(1L)).thenReturn(List.of(member));
+        org.mockito.Mockito.when(competition.overview(7L, "Tiago", null))
+                .thenReturn(overview(true, List.of(row(1, "marco", 15, 6), row(2, "tiago", 12, 6))));
+        MyLeagueService service = new MyLeagueService(profiles, members, competition);
+        long[] now = {1_000_000};
+        service.clock = () -> now[0];
+
+        assertThat(service.myLeague("Tiago")).get().extracting(MyLeagueResponse::position).isEqualTo(2);
+        now[0] += 60_000;
+        assertThat(service.myLeague("Tiago")).isPresent();
+        org.mockito.Mockito.verify(competition, org.mockito.Mockito.times(1)).overview(7L, "Tiago", null);
+
+        now[0] += MyLeagueService.CACHE_MILLIS;
+        service.myLeague("Tiago");
+        org.mockito.Mockito.verify(competition, org.mockito.Mockito.times(2)).overview(7L, "Tiago", null);
+    }
 }

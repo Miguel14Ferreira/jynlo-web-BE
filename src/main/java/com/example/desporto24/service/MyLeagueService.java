@@ -22,12 +22,31 @@ import java.util.Optional;
 public class MyLeagueService {
 
     static final int MAX_COMMUNITIES = 6;
+    /** The home card is asked for several times when the app opens; the standings behind it rarely change in 2 minutes. */
+    static final long CACHE_MILLIS = 120_000;
+    private static final int CACHE_MAX_ENTRIES = 5_000;
+
+    private record Cached(long expiresAt, Optional<MyLeagueResponse> value) {}
+    private final java.util.concurrent.ConcurrentHashMap<String, Cached> cache = new java.util.concurrent.ConcurrentHashMap<>();
+    java.util.function.LongSupplier clock = System::currentTimeMillis;
 
     private final ProfileRepository profileRepository;
     private final CommunityMemberRepository memberRepository;
     private final CommunityCompetitionService competitionService;
 
     public Optional<MyLeagueResponse> myLeague(String username) {
+        if (username == null) return Optional.empty();
+        String key = username.toLowerCase(java.util.Locale.ROOT);
+        long now = clock.getAsLong();
+        Cached hit = cache.get(key);
+        if (hit != null && hit.expiresAt() > now) return hit.value();
+        Optional<MyLeagueResponse> fresh = compute(username);
+        if (cache.size() >= CACHE_MAX_ENTRIES) cache.entrySet().removeIf(e -> e.getValue().expiresAt() <= now);
+        if (cache.size() < CACHE_MAX_ENTRIES) cache.put(key, new Cached(now + CACHE_MILLIS, fresh));
+        return fresh;
+    }
+
+    private Optional<MyLeagueResponse> compute(String username) {
         Optional<Profile> me = profileRepository.findUserByUsernameIgnoreCase(username);
         if (me.isEmpty()) {
             return Optional.empty();

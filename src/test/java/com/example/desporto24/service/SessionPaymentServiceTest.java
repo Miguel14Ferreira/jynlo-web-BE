@@ -83,7 +83,7 @@ class SessionPaymentServiceTest {
         Profile rui = profiles.findUserByUsername("rui").orElseThrow();
         SessionParticipant mine = participant(20, rui);
         mine.setSession(session);
-        when(participants.findByProfileIdAndStateOrderByJoinedAtAsc(2L, ParticipantState.ACTIVE)).thenReturn(List.of(mine));
+        when(participants.findByProfileAndStateWithGameBetween(org.mockito.ArgumentMatchers.eq(2L), org.mockito.ArgumentMatchers.eq(ParticipantState.ACTIVE), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(List.of(mine));
 
         var due = service.dueFor("rui", java.time.Instant.now());
         assertEquals(1, due.size());
@@ -245,7 +245,7 @@ class SessionPaymentServiceTest {
         game.setGameDate(java.util.Date.from(now.minus(java.time.Duration.ofMinutes(90))));
         SessionParticipant rui = participants.findBySessionIdAndStateOrderByJoinedAtAsc(7L, ParticipantState.ACTIVE).get(1);
         rui.setSession(game);
-        when(participants.findByProfileIdAndStateOrderByJoinedAtAsc(2L, ParticipantState.ACTIVE)).thenReturn(List.of(rui));
+        when(participants.findByProfileAndStateWithGameBetween(org.mockito.ArgumentMatchers.eq(2L), org.mockito.ArgumentMatchers.eq(ParticipantState.ACTIVE), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(List.of(rui));
         var due = service.dueFor("rui", now);
         assertEquals(1, due.size());
         assertEquals(7L, due.getFirst().sessionId());

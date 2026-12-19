@@ -664,8 +664,10 @@ public class SessionPaymentService {
         if (me == null) return List.of();
         List<DuePayment> out = new java.util.ArrayList<>();
         Instant oldest = now.minus(java.time.Duration.ofDays(14));
-        for (SessionParticipant p : participants.findByProfileIdAndStateOrderByJoinedAtAsc(
-                me.getId(), com.example.desporto24.enumeration.ParticipantState.ACTIVE)) {
+        // Only games of the last 14 days that have started can be due: ask the database for just those.
+        for (SessionParticipant p : participants.findByProfileAndStateWithGameBetween(
+                me.getId(), com.example.desporto24.enumeration.ParticipantState.ACTIVE,
+                java.util.Date.from(oldest), java.util.Date.from(now))) {
             Session s = p.getSession();
             if (s == null || s.getGameDate() == null || isOrganiser(s, me) || !played(p)) continue;
             if (s.getStatus() == com.example.desporto24.enumeration.SessionStatus.CANCELLED) continue;
