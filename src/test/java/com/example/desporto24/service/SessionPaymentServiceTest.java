@@ -265,6 +265,21 @@ class SessionPaymentServiceTest {
     }
 
     @Test
+    void playersTheOrganiserMarkedPaidGetNoReminder() {
+        var notifications = mock(com.example.desporto24.repository.NotificationsRepository.class);
+        when(notifications.save(any())).thenAnswer(i -> i.getArgument(0));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "notifications", notifications);
+        service.setMethod(7L, "ana", "MBWAY", "912345678");
+        sessions.findById(7L).orElseThrow().setGameDate(new java.util.Date(System.currentTimeMillis() - 2 * 3_600_000L));
+        // Organiser confirms both without either tapping "Já paguei" (e.g. paid in cash).
+        service.confirm(7L, "ana", "rui", true);
+        service.confirm(7L, "ana", "bea", true);
+        clearInvocations(notifications);
+        assertEquals(0, service.sendPostGameReminder(7L, java.time.Instant.now()), "nobody left to remind");
+        verify(notifications, never()).save(any());
+    }
+
+    @Test
     void afterTheGameOnlyUnpaidPlayersAreRemindedOnce() {
         var notifications = mock(com.example.desporto24.repository.NotificationsRepository.class);
         when(notifications.save(any())).thenAnswer(i -> i.getArgument(0));
