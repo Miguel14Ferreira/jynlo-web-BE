@@ -22,3 +22,11 @@ databaseChangeLog:
         - sql:
             dbms: postgresql
             sql: INSERT INTO desporto24.store_robot_purge_request (id) VALUES (1) ON CONFLICT DO NOTHING;
+  - changeSet:
+      id: 2026-12-19-purge-store-robots-teams
+      author: jynlo
+      comment: Third pass approved by Miguel on 19/12, now also removing sports teams created by robots.
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: INSERT INTO desporto24.store_robot_purge_request (id) VALUES (1) ON CONFLICT DO NOTHING;

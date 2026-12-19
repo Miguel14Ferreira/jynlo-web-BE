@@ -29,6 +29,8 @@ public class StoreRobotCleanupJob {
     private final JdbcTemplate jdbc;
     private final AccountDeletionService deletion;
     private final CommunityManagementService communities;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SportsTeamDeletionService teamDeletion;
 
     /** Shortly after start: honours a pending one-time request to remove every robot now. */
     @Scheduled(initialDelayString = "${jynlo.robots.purge-initial-delay-ms:120000}", fixedDelay = Long.MAX_VALUE)
@@ -41,8 +43,9 @@ public class StoreRobotCleanupJob {
         }
         if (pending == null || pending == 0) return;
         int deleted = deleteRobotsJoinedBefore(Instant.now());
+        int teams = deleteRobotTeams();
         jdbc.update("delete from desporto24.store_robot_purge_request");
-        log.info("JYNLO_STORE_ROBOTS_PURGED all deleted={}", deleted);
+        log.info("JYNLO_STORE_ROBOTS_PURGED all deleted={} teams={}", deleted, teams);
     }
 
     /** Every night at 04:17 Lisbon time: robots older than a week. */
@@ -55,7 +58,9 @@ public class StoreRobotCleanupJob {
             log.warn("JYNLO_STORE_ROBOT_CLEANUP_FAILED");
             return;
         }
-        if (deleted > 0) log.info("JYNLO_STORE_ROBOTS_PURGED nightly deleted={}", deleted);
+        int teams = 0;
+        try { teams = deleteRobotTeams(); } catch (RuntimeException e) { log.warn("JYNLO_STORE_ROBOT_TEAMS_FAILED"); }
+        if (deleted > 0 || teams > 0) log.info("JYNLO_STORE_ROBOTS_PURGED nightly deleted={} teams={}", deleted, teams);
     }
 
     int deleteRobotsJoinedBefore(Instant cutoff) {
@@ -76,6 +81,24 @@ public class StoreRobotCleanupJob {
             } catch (RuntimeException failed) {
                 // One account that cannot be removed (e.g. owns a community) must not stop the rest.
                 log.warn("JYNLO_STORE_ROBOT_DELETE_FAILED reason={}", failed.getClass().getSimpleName());
+            }
+        }
+        return deleted;
+    }
+
+    /** Teams created by robots (also after the robot account itself was deleted, as its row keeps the robot mark). */
+    int deleteRobotTeams() {
+        if (teamDeletion == null) return 0;
+        List<Long> ids = jdbc.queryForList(
+                "select t.id from desporto24.sports_team t join desporto24.profile p on p.id = t.owner_profile_id"
+                        + " where p.review_account = true order by t.id limit 500", Long.class);
+        int deleted = 0;
+        for (Long id : ids) {
+            try {
+                if (teamDeletion.deleteRobotTeam(id)) deleted++;
+                else log.warn("JYNLO_STORE_ROBOT_TEAM_KEPT teamId={}", id);
+            } catch (RuntimeException failed) {
+                log.warn("JYNLO_STORE_ROBOT_TEAM_FAILED teamId={} reason={}", id, failed.getClass().getSimpleName());
             }
         }
         return deleted;

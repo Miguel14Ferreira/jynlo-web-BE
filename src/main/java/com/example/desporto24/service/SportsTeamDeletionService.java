@@ -31,6 +31,8 @@ public class SportsTeamDeletionService {
     private final CommunityChampionshipTeamRepository championshipTeams;
     private final com.example.desporto24.repository.team.SportsTeamContentReactionRepository reactions;
     private final com.example.desporto24.repository.social.SocialStoryRepository stories;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @Transactional
     public void deleteEmpty(Long teamId, String username) {
@@ -66,5 +68,38 @@ public class SportsTeamDeletionService {
         }
         teams.delete(team);
         teams.flush();
+    }
+
+    /**
+     * A team created by a Google Play test robot (owner marked review_account). Robot members, followers and robot
+     * posts go first; if anything real is still attached (a person joined, a tournament uses it), it is kept.
+     * Returns true when deleted.
+     */
+    @Transactional
+    public boolean deleteRobotTeam(Long teamId) {
+        if (jdbc == null || teamId == null) return false;
+        var team = teams.findForDeletion(teamId).orElse(null);
+        if (team == null || team.getOwner() == null || !team.getOwner().isReviewAccount()) return false;
+        String robots = "(select id from desporto24.profile where review_account = true)";
+        jdbc.update("delete from desporto24.sports_team_member where team_id = ? and profile_id in " + robots, teamId);
+        jdbc.update("delete from desporto24.sports_team_follow where team_id = ? and follower_profile_id in " + robots, teamId);
+        if (followers.existsByTeamId(teamId)
+                || members.existsByTeamId(teamId)
+                || content.existsByTeamIdAndAuthorIdNot(teamId, team.getOwner().getId())
+                || (stories != null && stories.existsByTeamId(teamId))
+                || communities.existsByTeamId(teamId)
+                || applications.existsByTeamId(teamId)
+                || invitations.existsByTeamId(teamId)
+                || challenges.existsByChallengerIdOrChallengedId(teamId, teamId)
+                || tournamentTeams.existsByGlobalTeamId(teamId)
+                || championshipTeams.existsByGlobalTeamId(teamId)) return false;
+        if (content.existsByTeamId(teamId)) {
+            if (reactions != null) reactions.deleteAllForTeam(teamId);
+            content.deleteAll(content.findByTeamId(teamId));
+            content.flush();
+        }
+        teams.delete(team);
+        teams.flush();
+        return true;
     }
 }
