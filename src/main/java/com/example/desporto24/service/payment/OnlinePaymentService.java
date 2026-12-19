@@ -350,15 +350,19 @@ public class OnlinePaymentService {
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
     public int refundCancelledSession(Long sessionId) {
         if (!stripe.enabled()) return 0;
-        int refunded = 0;
+        int refunded = 0, failed = 0;
         for (SessionOnlinePayment row : onlinePayments.findBySessionIdAndStatus(sessionId, SessionOnlinePayment.Status.PAID)) {
             try {
                 refund(row);
                 refunded++;
+                if (sessionPayments != null && row.getParticipantId() != null)
+                    sessionPayments.notifyRefunded(sessionId, row.getParticipantId(), row.getAmountCents());
             } catch (RuntimeException e) {
+                failed++;
                 log.warn("Refund of {} for cancelled session {} failed: {}", row.getCheckoutSessionId(), sessionId, e.getMessage());
             }
         }
+        if (failed > 0 && sessionPayments != null) sessionPayments.notifyRefundsFailed(sessionId, failed);
         return refunded;
     }
 

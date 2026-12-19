@@ -564,6 +564,30 @@ public class SessionPaymentService {
      * (in the app, or by the organiser for MB WAY, transfer or in person). Never fails the payment itself.
      */
     @Transactional
+    /** The game did not happen: tell the player their in-app payment is on its way back. */
+    public void notifyRefunded(Long sessionId, Long participantId, int amountCents) {
+        try {
+            Session session = sessions.findById(sessionId).orElse(null);
+            SessionParticipant p = participantId == null ? null : participants.findById(participantId).orElse(null);
+            if (session == null || p == null || p.getProfile() == null) return;
+            notify(p.getProfile(), session, "Pagamento devolvido",
+                    "O jogo de " + sport(session) + " não se realizou. Os teus "
+                            + amountLabel(java.math.BigDecimal.valueOf(amountCents, 2))
+                            + " vão ser devolvidos automaticamente (podem demorar 5 a 10 dias a aparecer).");
+        } catch (RuntimeException ignored) { /* the refund itself already happened */ }
+    }
+
+    /** Some refunds could not be made automatically: the organiser does them from the payments list. */
+    public void notifyRefundsFailed(Long sessionId, int failed) {
+        try {
+            Session session = sessions.findById(sessionId).orElse(null);
+            if (session == null || session.getProfile() == null) return;
+            notify(session.getProfile(), session, "Devolução por fazer",
+                    (failed == 1 ? "Não foi possível devolver automaticamente 1 pagamento" : "Não foi possível devolver automaticamente " + failed + " pagamentos")
+                            + " do jogo de " + sport(session) + ". Devolve-os em Pagamentos, no jogo.");
+        } catch (RuntimeException ignored) { /* best effort */ }
+    }
+
     public void notifyIfAllPaid(Long sessionId) {
         try {
             Session session = sessions.findById(sessionId).orElse(null);

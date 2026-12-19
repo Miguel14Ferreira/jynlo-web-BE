@@ -17,6 +17,10 @@ import java.util.List;
 public class SessionNotPlayedService {
     private final JdbcTemplate jdbc;
 
+    /** In-app payments go back to the players, as when a game is cancelled. Optional in tests. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.beans.factory.ObjectProvider<com.example.desporto24.service.payment.OnlinePaymentService> onlinePayments;
+
     public SessionNotPlayedService(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
@@ -42,5 +46,12 @@ public class SessionNotPlayedService {
         if (recorded != null && recorded > 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A result is already recorded for this game");
         jdbc.update("update session set status = ?, updated_at = now() where id = ?", SessionStatus.CANCELLED.name(), sessionId);
+        // The game did not happen: give back what was paid in the app, after this is saved, never blocking it.
+        var payments = onlinePayments == null ? null : onlinePayments.getIfAvailable();
+        if (payments != null) com.example.desporto24.service.payment.AfterCommit.run(() -> {
+            try { payments.refundCancelledSession(sessionId); }
+            catch (RuntimeException e) { org.slf4j.LoggerFactory.getLogger(SessionNotPlayedService.class)
+                    .warn("Refunds for not-played session {} failed: {}", sessionId, e.getMessage()); }
+        });
     }
 }

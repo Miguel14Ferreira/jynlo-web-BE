@@ -17,6 +17,8 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class OnlinePaymentServiceTest {
@@ -126,6 +128,23 @@ class OnlinePaymentServiceTest {
 
         assertEquals(SessionOnlinePayment.Status.PAID, a.getStatus());
         assertEquals(SessionOnlinePayment.Status.REFUNDED, b.getStatus());
+    }
+
+    @Test
+    void refundedPlayersAreToldAndTheOrganiserHearsAboutFailures() {
+        var sessionPayments = mock(com.example.desporto24.service.SessionPaymentService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "sessionPayments", sessionPayments);
+        when(stripe.enabled()).thenReturn(true);
+        SessionOnlinePayment a = paid("cs_a", 1L, "pi_a"), b = paid("cs_b", 2L, "pi_b");
+        when(online.findBySessionIdAndStatus(5L, SessionOnlinePayment.Status.PAID)).thenReturn(java.util.List.of(a, b));
+        doThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY))
+                .when(stripe).refund("acct_org", "pi_a", "jynlo-refund-cs_a");
+
+        service.refundCancelledSession(5L);
+
+        verify(sessionPayments).notifyRefunded(5L, 2L, b.getAmountCents());
+        verify(sessionPayments, never()).notifyRefunded(eq(5L), eq(1L), anyInt());
+        verify(sessionPayments).notifyRefundsFailed(5L, 1);
     }
 
     @Test
