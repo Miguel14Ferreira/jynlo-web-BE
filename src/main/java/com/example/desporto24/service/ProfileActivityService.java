@@ -43,7 +43,6 @@ public class ProfileActivityService {
         Set<String> sports = new HashSet<>();
         Set<Long> people = new HashSet<>();
         Set<String> activeWeeks = new HashSet<>();
-        Set<java.time.LocalDate> playedWeekStarts = new HashSet<>();
 
         for (Session session : attended) {
 
@@ -55,7 +54,6 @@ public class ProfileActivityService {
                 var localDate = session.getGameDate().toInstant()
                         .atZone(java.time.ZoneId.of("Europe/Lisbon"))
                         .toLocalDate();
-                playedWeekStarts.add(weekStart(localDate));
                 var weekFields = WeekFields.ISO;
                 activeWeeks.add(
                         localDate.get(weekFields.weekBasedYear())
@@ -104,10 +102,6 @@ public class ProfileActivityService {
         if (eventsCreated > 0) achievements.add("ORGANIZER");
         if (mobilized >= 10) achievements.add("COMMUNITY_BUILDER");
         if (activeWeeks.size() >= 3) achievements.add("REGULAR");
-        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("Europe/Lisbon"));
-        int streak = weeklyStreak(playedWeekStarts, today);
-        int best = bestWeeklyStreak(playedWeekStarts);
-        if (best >= 4) achievements.add("STREAK_4");
 
         return new ProfileActivityResponse(
                 attended.size(),
@@ -116,41 +110,7 @@ public class ProfileActivityService {
                 eventsCreated,
                 mobilized,
                 communitiesJoined,
-                List.copyOf(achievements),
-                streak,
-                best,
-                playedWeekStarts.contains(weekStart(today))
+                List.copyOf(achievements)
         );
-    }
-
-    static java.time.LocalDate weekStart(java.time.LocalDate day) {
-        return day.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
-    }
-
-    /**
-     * Weeks in a row with a game, ending this week; a week not played yet does not break the run
-     * until it is over, so the count starts from last week when this one is still empty.
-     */
-    static int weeklyStreak(Set<java.time.LocalDate> playedWeekStarts, java.time.LocalDate today) {
-        java.time.LocalDate week = weekStart(today);
-        if (!playedWeekStarts.contains(week)) week = week.minusWeeks(1);
-        int streak = 0;
-        while (playedWeekStarts.contains(week)) {
-            streak++;
-            week = week.minusWeeks(1);
-        }
-        return streak;
-    }
-
-    static int bestWeeklyStreak(Set<java.time.LocalDate> playedWeekStarts) {
-        int best = 0;
-        for (java.time.LocalDate week : playedWeekStarts) {
-            if (playedWeekStarts.contains(week.minusWeeks(1))) continue;
-            int run = 0;
-            java.time.LocalDate cursor = week;
-            while (playedWeekStarts.contains(cursor)) { run++; cursor = cursor.plusWeeks(1); }
-            best = Math.max(best, run);
-        }
-        return best;
     }
 }
