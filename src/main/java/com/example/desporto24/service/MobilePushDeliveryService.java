@@ -123,20 +123,32 @@ public class MobilePushDeliveryService {
         if (("CALL_INCOMING".equals(event.category()) || "CALL_MISSED".equals(event.category()))
                 && event.relatedUsername() != null
                 && mutes.muted(account, "direct", event.relatedUsername().toLowerCase(Locale.ROOT))) return;
-        String[] preview = "CHAT_MESSAGE".equals(event.category())
+        String[] preview0 = "CHAT_MESSAGE".equals(event.category())
                 && !rules.disabledInAppTypes().contains(NotificationPreferencesService.CHAT_PREVIEW)
                 ? chatPreview(event.notificationId(), account) : null;
+        String[] preview = preview0;
         // Like WhatsApp: the sender's public profile photo next to a chat alert (only with previews on).
-        String avatar = preview != null ? senderAvatar(event.relatedUsername()) : null;
+        String avatar = preview0 != null ? senderAvatar(event.relatedUsername()) : null;
         List<com.example.desporto24.model.MobilePushDevice> recipients =
                 devices.findTop20ByUsernameOrderByUpdatedAtDesc(account);
+        if ("CALL_INCOMING".equals(event.category())) {
+            log.info("JYNLO_CALL_PUSH devices={}", recipients.size());
+            String caller = event.relatedUsername();
+            if (caller != null && caller.matches("[A-Za-z0-9._@-]{1,128}")) preview = callText(caller, null);
+        }
         for (var device : recipients) {
             if (!account.equals(device.getUsername())) continue;
-            if ("CALL_INCOMING".equals(event.category()) && device.isCallRinger()
-                    && ringFor(device.getPushToken(), event.relatedUsername(), device.getLanguage())) continue;
+            if ("CALL_INCOMING".equals(event.category()) && device.isCallRinger()) {
+                // The ring is a data-only push handled by the app in the background. Android can stop that task
+                // (battery savers, app swiped away), so a visible call notification always goes too.
+                boolean rang = ringFor(device.getPushToken(), event.relatedUsername(), device.getLanguage());
+                log.info("JYNLO_CALL_RING sent={}", rang);
+            }
             if ("CALL_INCOMING".equals(event.category()) && device.getVoipToken() != null && voip != null
                     && ringIphone(device, event.relatedUsername())) continue;
-            deliver(device.getDeviceId(),device.getPushToken(), event.notificationId(), event.category(), device.getLanguage(), preview, avatar, conv);
+            String[] text = "CALL_INCOMING".equals(event.category()) && preview != null
+                    ? callText(event.relatedUsername(), device.getLanguage()) : preview;
+            deliver(device.getDeviceId(),device.getPushToken(), event.notificationId(), event.category(), device.getLanguage(), text, avatar, conv);
         }
     }
 
@@ -217,6 +229,14 @@ public class MobilePushDeliveryService {
      * continuously ringing call (Android). Carries only the caller's username,
      * which the callee already sees on the lock screen of any normal call alert.
      */
+    /** «📞 ana está a ligar-te» / «Toca para atender», in the phone's language. */
+    static String[] callText(String caller, String language) {
+        boolean en = "en".equals(language), es = "es".equals(language);
+        return new String[]{
+                "📞 " + caller + (en ? " is calling you" : es ? " te está llamando" : " está a ligar-te"),
+                en ? "Tap to answer on Jynlo." : es ? "Toca para contestar en Jynlo." : "Toca para atender na Jynlo."};
+    }
+
     boolean ringFor(String token, String caller, String language) {
         if (caller == null || !caller.matches("[A-Za-z0-9._@-]{1,128}")) return false;
         boolean en = "en".equals(language), es = "es".equals(language);
