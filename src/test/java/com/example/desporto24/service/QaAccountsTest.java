@@ -30,4 +30,17 @@ class QaAccountsTest {
             QaAccounts.replaceReviewUsernames(Set.of());
         }
     }
+
+    @Test
+    void aRobotIsHiddenAsSoonAsItSignsUp() {
+        QaAccounts.replaceReviewUsernames(Set.of());
+        try {
+            assertFalse(QaAccounts.isHidden("carytester65627"));
+            QaAccounts.addReviewUsername("CaryTester65627");
+            assertTrue(QaAccounts.isHidden("carytester65627"));
+            assertTrue(QaAccounts.looksLikeStoreReviewer("carychristensen.65627@gmail.com"));
+        } finally {
+            QaAccounts.replaceReviewUsernames(Set.of());
+        }
+    }
 }

@@ -28,6 +28,14 @@ public final class QaAccounts {
         return email != null && STORE_REVIEWER_EMAIL.matcher(email.trim().toLowerCase(Locale.ROOT)).matches();
     }
 
+    /** Hides a robot the moment it signs up, instead of at the next refresh (up to 5 minutes later). */
+    public static synchronized void addReviewUsername(String username) {
+        if (username == null || username.isBlank()) return;
+        java.util.Set<String> next = new java.util.HashSet<>(reviewUsernames);
+        next.add(username.trim().toLowerCase(Locale.ROOT));
+        reviewUsernames = Set.copyOf(next);
+    }
+
     static void replaceReviewUsernames(Set<String> usernames) {
         reviewUsernames = Set.copyOf(usernames);
     }

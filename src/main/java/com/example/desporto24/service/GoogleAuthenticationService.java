@@ -180,6 +180,7 @@ public class GoogleAuthenticationService {
         profile.setJoinDateDisplay(new java.text.SimpleDateFormat("yyyy MMM dd HH:mm").format(new Date()));
 
         Profile saved = profileRepository.save(profile);
+        if (saved != null && saved.isReviewAccount()) QaAccounts.addReviewUsername(saved.getUsername());
         createWelcomeNotification(saved);
         pilotEventService.recordRegistrationCompleted(saved, cohort);
 
