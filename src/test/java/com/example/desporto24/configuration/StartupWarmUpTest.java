@@ -1,30 +1,58 @@
 package com.example.desporto24.configuration;
 
+import com.example.desporto24.repository.NotificationsRepository;
+import com.example.desporto24.service.InboxSummaryService;
+import com.example.desporto24.service.MyLeagueService;
+import com.example.desporto24.service.SessionPaymentService;
+import com.example.desporto24.service.SocialFeedService;
 import org.junit.jupiter.api.Test;
-import org.springframework.context.ApplicationContext;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.jdbc.core.JdbcTemplate;
 
-import javax.sql.DataSource;
+import java.util.List;
+import java.util.function.Consumer;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class StartupWarmUpTest {
+    @SuppressWarnings("unchecked")
+    private static <T> ObjectProvider<T> provider(T bean) {
+        ObjectProvider<T> p = mock(ObjectProvider.class);
+        when(p.getIfAvailable()).thenReturn(bean);
+        doAnswer(inv -> { ((Consumer<T>) inv.getArgument(0)).accept(bean); return null; }).when(p).ifAvailable(any());
+        return p;
+    }
+
     @Test
-    void buildsControllersBeforeTheWebServerAndSkipsOneThatFails() {
-        ApplicationContext context = mock(ApplicationContext.class);
-        when(context.getBeanNamesForAnnotation(RestController.class)).thenReturn(new String[]{"a", "broken", "b"});
-        when(context.getBean("a")).thenReturn(new Object());
-        when(context.getBean("broken")).thenThrow(new IllegalStateException("cannot build"));
-        when(context.getBean("b")).thenReturn(new Object());
-        when(context.getBean(DataSource.class)).thenThrow(new IllegalStateException("no database in this test"));
+    void runsTheAppOpenReadsTwiceForAnAdministratorAndSurvivesFailures() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        when(jdbc.queryForList(anyString(), eq(String.class))).thenReturn(List.of("TMF14"));
+        InboxSummaryService inbox = mock(InboxSummaryService.class);
+        when(inbox.unreadTotal("TMF14")).thenThrow(new RuntimeException("cold"));
+        MyLeagueService league = mock(MyLeagueService.class);
+        SessionPaymentService payments = mock(SessionPaymentService.class);
+        SocialFeedService feed = mock(SocialFeedService.class);
+        NotificationsRepository notifications = mock(NotificationsRepository.class);
 
-        StartupWarmUp warmUp = new StartupWarmUp(context);
-        warmUp.start();
+        new StartupWarmUp(provider(jdbc), provider(inbox), provider(league), provider(payments), provider(feed),
+                provider(notifications)).warmUp();
 
-        verify(context).getBean("a");
-        verify(context).getBean("b");
-        assertTrue(warmUp.isRunning());
-        assertTrue(warmUp.getPhase() < Integer.MAX_VALUE - 1, "must run before the web server starts");
+        verify(inbox, times(2)).unreadTotal("TMF14");
+        verify(league, times(2)).myLeague("TMF14");
+        verify(payments, times(2)).dueFor(eq("TMF14"), any());
+        verify(feed, times(2)).feed("TMF14");
+        verify(notifications, times(2)).findByUsername("TMF14");
+    }
+
+    @Test
+    void withoutAnAdministratorNothingRuns() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        when(jdbc.queryForList(anyString(), eq(String.class))).thenReturn(List.of());
+        InboxSummaryService inbox = mock(InboxSummaryService.class);
+        new StartupWarmUp(provider(jdbc), provider(inbox), provider(mock(MyLeagueService.class)),
+                provider(mock(SessionPaymentService.class)), provider(mock(SocialFeedService.class)),
+                provider(mock(NotificationsRepository.class))).warmUp();
+        verifyNoInteractions(inbox);
     }
 }

@@ -1,76 +1,94 @@
 package com.example.desporto24.configuration;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.ApplicationContext;
-import org.springframework.context.SmartLifecycle;
+import com.example.desporto24.repository.NotificationsRepository;
+import com.example.desporto24.service.InboxSummaryService;
+import com.example.desporto24.service.MyLeagueService;
+import com.example.desporto24.service.SessionPaymentService;
+import com.example.desporto24.service.SocialFeedService;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.web.bind.annotation.RestController;
 
-import javax.sql.DataSource;
-import java.sql.Connection;
-import java.sql.Statement;
-import java.util.ArrayList;
+import java.time.Instant;
 import java.util.List;
 
 /**
- * Builds every REST controller (and so the services, repositories and Hibernate pieces they use)
- * before Tomcat starts accepting requests. Production keeps lazy beans, so without this the first
- * requests after a deploy built them on demand and took 2-10 s. A controller that cannot be built is
- * logged and skipped: it would have failed on its first request anyway, and must not stop the app.
- * Runs in a lifecycle phase before the web server (Integer.MAX_VALUE - 1), so the port opens warm.
+ * Right after a deploy the first requests took 2–6 s (cold queries, JIT, caches). Once started, run the
+ * read-only work the app does when it opens, for one administrator account, so real people get a warm server.
+ * Nothing is written and nothing is sent: only the same reads an app open does.
  */
+@Slf4j
 @Component
-@ConditionalOnProperty(name = "jynlo.startup.warm-up", havingValue = "true")
-public class StartupWarmUp implements SmartLifecycle {
-    private static final Logger log = LoggerFactory.getLogger(StartupWarmUp.class);
-    private final ApplicationContext context;
-    private volatile boolean running;
+public class StartupWarmUp {
+    private final ObjectProvider<JdbcTemplate> jdbc;
+    private final ObjectProvider<InboxSummaryService> inbox;
+    private final ObjectProvider<MyLeagueService> league;
+    private final ObjectProvider<SessionPaymentService> payments;
+    private final ObjectProvider<SocialFeedService> feed;
+    private final ObjectProvider<NotificationsRepository> notifications;
+    @Value("${jynlo.warmup.enabled:true}")
+    boolean enabled = true;
 
-    public StartupWarmUp(ApplicationContext context) {
-        this.context = context;
+    public StartupWarmUp(ObjectProvider<JdbcTemplate> jdbc, ObjectProvider<InboxSummaryService> inbox,
+                         ObjectProvider<MyLeagueService> league, ObjectProvider<SessionPaymentService> payments,
+                         ObjectProvider<SocialFeedService> feed, ObjectProvider<NotificationsRepository> notifications) {
+        this.jdbc = jdbc;
+        this.inbox = inbox;
+        this.league = league;
+        this.payments = payments;
+        this.feed = feed;
+        this.notifications = notifications;
     }
 
-    @Override
-    public void start() {
+    @EventListener(ApplicationReadyEvent.class)
+    public void onReady() {
+        if (!enabled) return;
+        Thread worker = new Thread(this::warmUp, "jynlo-warmup");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    void warmUp() {
+        String user = warmUser();
+        if (user == null) return;
         long started = System.currentTimeMillis();
-        int built = 0;
-        List<String> failed = new ArrayList<>();
-        for (String name : context.getBeanNamesForAnnotation(RestController.class)) {
-            try {
-                context.getBean(name);
-                built++;
-            } catch (RuntimeException e) {
-                failed.add(name);
-                log.warn("JYNLO_WARMUP_SKIPPED bean={} reason={}", name, e.getClass().getSimpleName());
-            }
+        int ok = 0;
+        // Twice: the second pass runs on compiled code and filled caches, which is what the first visitor gets.
+        for (int pass = 0; pass < 2; pass++) {
+            ok += run(() -> inbox.ifAvailable(s -> s.unreadTotal(user)));
+            ok += run(() -> league.ifAvailable(s -> s.myLeague(user)));
+            ok += run(() -> payments.ifAvailable(s -> s.dueFor(user, Instant.now())));
+            ok += run(() -> feed.ifAvailable(s -> s.feed(user)));
+            ok += run(() -> notifications.ifAvailable(r -> r.findByUsername(user)));
         }
+        log.info("JYNLO_WARMUP done steps={} ms={}", ok, System.currentTimeMillis() - started);
+    }
+
+    String warmUser() {
+        JdbcTemplate db = jdbc.getIfAvailable();
+        if (db == null) return null;
         try {
-            DataSource dataSource = context.getBean(DataSource.class);
-            try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
-                statement.execute("select 1");
-            }
-        } catch (Exception e) {
-            log.warn("JYNLO_WARMUP_DB_SKIPPED reason={}", e.getClass().getSimpleName());
+            List<String> users = db.queryForList(
+                    "select username from desporto24.profile where role in ('ROLE_SUPER_ADMIN','ROLE_ADMIN')"
+                            + " and coalesce(enabled, true) order by id limit 1", String.class);
+            return users.isEmpty() ? null : users.get(0);
+        } catch (RuntimeException failed) {
+            log.info("JYNLO_WARMUP skipped: {}", failed.getClass().getSimpleName());
+            return null;
         }
-        running = true;
-        log.info("JYNLO_WARMUP_DONE controllers={} skipped={} ms={}", built, failed.size(), System.currentTimeMillis() - started);
     }
 
-    @Override
-    public void stop() {
-        running = false;
-    }
-
-    @Override
-    public boolean isRunning() {
-        return running;
-    }
-
-    /** Before WebServerStartStopLifecycle (Integer.MAX_VALUE - 1): the port opens after the warm-up. */
-    @Override
-    public int getPhase() {
-        return Integer.MAX_VALUE - 100;
+    private static int run(Runnable step) {
+        try {
+            step.run();
+            return 1;
+        } catch (RuntimeException ignored) {
+            // A warm-up step must never affect the server.
+            return 0;
+        }
     }
 }
