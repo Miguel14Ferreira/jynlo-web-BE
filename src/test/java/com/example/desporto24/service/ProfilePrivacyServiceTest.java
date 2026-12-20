@@ -117,4 +117,31 @@ class ProfilePrivacyServiceTest {
         verify(follows).save(any());
         verify(requests).delete(request);
     }
+
+    @Test void decidingFromTheNotificationTidiesItsNotice() {
+        SocialNotifier social=mock(SocialNotifier.class);
+        ReflectionTestUtils.setField(service,"social",social);
+        ProfileFollowRequest req=ProfileFollowRequest.builder().id(31L).requester(viewer).target(owner).build();
+        when(requests.findByRequesterIdAndTargetId(9L,4L)).thenReturn(Optional.of(req));
+        when(requests.findById(31L)).thenReturn(Optional.of(req));
+
+        service.decideFrom("owner","viewer",true);
+
+        verify(follows).save(any());
+        verify(requests).delete(req);
+        verify(social).followRequestDecided("owner","viewer",true);
+    }
+
+    @Test void decidingARequestThatNoLongerExistsIsNotFound() {
+        when(requests.findByRequesterIdAndTargetId(9L,4L)).thenReturn(Optional.empty());
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND,
+                assertThrows(ResponseStatusException.class,()->service.decideFrom("owner","viewer",false)).getStatusCode());
+    }
+
+    @Test void withdrawingARequestRemovesTheNotice() {
+        SocialNotifier social=mock(SocialNotifier.class);
+        ReflectionTestUtils.setField(service,"social",social);
+        service.cancel("viewer","owner");
+        verify(social).followRequestDecided("owner","viewer",false);
+    }
 }

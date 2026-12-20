@@ -102,7 +102,9 @@ public class ProfileFollowService {
 
         followRepository.deleteByFollowerIdAndFollowingId(
                 actor.getId(), target.getId());
-        if (requests != null) requests.deleteByRequesterIdAndTargetId(actor.getId(),target.getId());
+        if (requests != null && requests.deleteByRequesterIdAndTargetId(actor.getId(),target.getId()) > 0
+                && social != null)
+            social.followRequestDecided(target.getUsername(), actor.getUsername(), false);
         if (friendship != null) friendship.sync(actor, target);
 
         return status(actor, target);

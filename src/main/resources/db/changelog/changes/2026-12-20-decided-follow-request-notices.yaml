@@ -1,0 +1,27 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-20-decided-follow-request-notices
+      author: jynlo
+      comment: >
+        Follow request notices that were already decided stop asking for a decision: accepted ones become
+        "@x começou a seguir-te"; ones with no request and no follow left (declined or withdrawn) are removed.
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: |-
+              UPDATE desporto24.notifications n
+                 SET type = 'SOCIAL_NEW_FOLLOWER', subject = 'Novo seguidor',
+                     message = '@' || n.related_username || ' começou a seguir-te.'
+               WHERE n.type = 'SOCIAL_FOLLOW_REQUEST' AND n.related_username IS NOT NULL
+                 AND EXISTS (SELECT 1 FROM desporto24.profile_follow f
+                               JOIN desporto24.profile a ON a.id = f.follower_id
+                               JOIN desporto24.profile b ON b.id = f.following_id
+                              WHERE lower(a.username) = lower(n.related_username)
+                                AND lower(b.username) = lower(n.username));
+              DELETE FROM desporto24.notifications n
+               WHERE n.type = 'SOCIAL_FOLLOW_REQUEST' AND n.related_username IS NOT NULL
+                 AND NOT EXISTS (SELECT 1 FROM desporto24.profile_follow_request r
+                               JOIN desporto24.profile a ON a.id = r.requester_id
+                               JOIN desporto24.profile b ON b.id = r.target_id
+                              WHERE lower(a.username) = lower(n.related_username)
+                                AND lower(b.username) = lower(n.username));

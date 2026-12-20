@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -25,6 +26,8 @@ public class SocialNotifier {
     private NotificationService notifications;
     @Autowired(required = false)
     private ApplicationEventPublisher events;
+    @Autowired(required = false)
+    private com.example.desporto24.repository.NotificationsRepository notificationRows;
 
     public void notify(String recipient, String about, NotificationType type, String subject, String message) {
         if (notifications == null || recipient == null || recipient.isBlank()) return;
@@ -42,6 +45,32 @@ public class SocialNotifier {
             notifications.save(n);
         } catch (RuntimeException ignored) {
             // A notice must never undo the accepted request.
+        }
+    }
+
+    /**
+     * Once a follow request is decided, its notice should not still ask for a decision:
+     * accepted, it becomes "@x começou a seguir-te" (kept, so you see who joined); declined, it goes away.
+     */
+    public void followRequestDecided(String recipient, String requester, boolean accepted) {
+        if (notificationRows == null || recipient == null || requester == null) return;
+        try {
+            List<com.example.desporto24.register.Notifications.Notifications> rows =
+                    notificationRows.findByUsernameIgnoreCaseAndRelatedUsernameIgnoreCaseAndType(
+                            recipient, requester, NotificationType.SOCIAL_FOLLOW_REQUEST);
+            if (rows.isEmpty()) return;
+            if (!accepted) {
+                notificationRows.deleteAll(rows);
+                return;
+            }
+            for (var row : rows) {
+                row.setType(NotificationType.SOCIAL_NEW_FOLLOWER);
+                row.setSubject("Novo seguidor");
+                row.setMessage("@" + requester + " começou a seguir-te.");
+            }
+            notificationRows.saveAll(rows);
+        } catch (RuntimeException ignored) {
+            // Tidying the bell must never undo the decision.
         }
     }
 

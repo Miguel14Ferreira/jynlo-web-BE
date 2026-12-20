@@ -41,4 +41,8 @@ public interface NotificationsRepository extends JpaRepository<Notifications, Lo
             com.example.desporto24.enumeration.NotificationType type);
     List<Notifications> findByUsernameIgnoreCaseAndRelatedUsernameIgnoreCaseAndTypeAndReadFalse(String username,
             String relatedUsername, com.example.desporto24.enumeration.NotificationType type);
+
+    /** Follow request notices from one person, read or not (turned into "começou a seguir-te" or removed once decided). */
+    List<Notifications> findByUsernameIgnoreCaseAndRelatedUsernameIgnoreCaseAndType(String username,
+            String relatedUsername, com.example.desporto24.enumeration.NotificationType type);
 }

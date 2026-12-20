@@ -714,3 +714,5 @@ databaseChangeLog:
       file: db/changelog/changes/2026-12-19-push-channels.yaml
   - include:
       file: db/changelog/changes/2026-12-19-hot-path-indexes.yaml
+  - include:
+      file: db/changelog/changes/2026-12-20-decided-follow-request-notices.yaml

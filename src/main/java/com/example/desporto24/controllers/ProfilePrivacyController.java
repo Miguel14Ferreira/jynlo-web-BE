@@ -46,6 +46,14 @@ public class ProfilePrivacyController {
   public void accept(@PathVariable long id,Authentication auth) {
     service.decide(auth.getName(),id,true);
   }
+  @PostMapping("/me/requests/from/{username}/accept")
+  public void acceptFrom(@PathVariable String username,Authentication auth) {
+    service.decideFrom(auth.getName(),username,true);
+  }
+  @PostMapping("/me/requests/from/{username}/reject")
+  public void rejectFrom(@PathVariable String username,Authentication auth) {
+    service.decideFrom(auth.getName(),username,false);
+  }
   @PostMapping("/me/requests/{id}/reject")
   public void reject(@PathVariable long id,Authentication auth) {
     service.decide(auth.getName(),id,false);

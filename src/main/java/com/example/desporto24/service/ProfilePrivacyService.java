@@ -114,6 +114,8 @@ public class ProfilePrivacyService {
   public void cancel(String requesterName,String targetName) {
     Profile requester=profile(requesterName),target=profile(targetName);
     requests.deleteByRequesterIdAndTargetId(requester.getId(),target.getId());
+    // A withdrawn request should not keep asking the other person to decide.
+    if (social!=null) social.followRequestDecided(target.getUsername(),requester.getUsername(),false);
   }
   @Transactional(readOnly=true)
   public List<PendingRequest> pending(String username) {
@@ -122,6 +124,13 @@ public class ProfilePrivacyService {
       new PendingRequest(req.getId(),req.getRequester().getUsername(),
         req.getRequester().getFullName(),req.getRequester().getProfilePicUrl(),
         req.getCreatedAt())).toList();
+  }
+  /** Same as {@link #decide}, from the notification, which knows who asked but not the request id. */
+  public void decideFrom(String targetName,String requesterName,boolean accept) {
+    Profile target=profile(targetName),requester=profile(requesterName);
+    ProfileFollowRequest request=requests.findByRequesterIdAndTargetId(requester.getId(),target.getId())
+      .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Pedido indisponível"));
+    decide(targetName,request.getId(),accept);
   }
   public void decide(String targetName,long requestId,boolean accept) {
     Profile target=profile(targetName);
@@ -141,5 +150,6 @@ public class ProfilePrivacyService {
         "Pedido aceite","@"+target.getUsername()+" aceitou o teu pedido para seguir.");
     }
     requests.delete(request);
+    if (social!=null) social.followRequestDecided(target.getUsername(),requester.getUsername(),accept);
   }
 }
