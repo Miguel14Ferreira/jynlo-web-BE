@@ -1,0 +1,11 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-20-notifications-username-index
+      author: jynlo
+      comment: >
+        The notifications list (opened with the app) reads all of a person's notifications by username; only unread
+        ones had an index, so the whole table was read every time.
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: CREATE INDEX IF NOT EXISTS ix_notifications_username ON desporto24.notifications (username);
