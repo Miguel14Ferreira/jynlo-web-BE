@@ -58,6 +58,29 @@ public class InboxController {
         return response;
     }
 
+    /**
+     * «Marcar todas como lidas» in one request. The app used to send one request per conversation, all at once,
+     * which made every other request wait for seconds; here they run one after the other on the server.
+     */
+    @PutMapping("/read-all")
+    public java.util.Map<String, Integer> markAllRead(
+            @RequestBody List<@Valid InboxReadRequest> requests, Authentication authentication) {
+        if (requests == null || requests.isEmpty()) return java.util.Map.of("marked", 0);
+        if (requests.size() > 200)
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "Demasiadas conversas de uma vez.");
+        int marked = 0;
+        for (InboxReadRequest request : requests) {
+            try {
+                markRead(request, authentication);
+                marked++;
+            } catch (RuntimeException skipped) {
+                // One conversation that is gone or no longer accessible must not stop the others.
+            }
+        }
+        return java.util.Map.of("marked", marked);
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.desporto24.service.ConversationPreferenceService preferences;
 
