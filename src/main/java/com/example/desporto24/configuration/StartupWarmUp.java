@@ -22,8 +22,12 @@ import java.util.List;
  * Nothing is written and nothing is sent: only the same reads an app open does.
  */
 @Slf4j
-@Component
-public class StartupWarmUp {
+@Component("warmup")
+public class StartupWarmUp implements org.springframework.boot.health.contributor.HealthIndicator {
+    /** Render only sends people once /actuator/health/readiness is UP, i.e. after this (or 90 s at most). */
+    static final long MAX_WAIT_MS = 90_000;
+    private volatile boolean done;
+    private volatile long readyAt;
     private final ObjectProvider<JdbcTemplate> jdbc;
     private final ObjectProvider<InboxSummaryService> inbox;
     private final ObjectProvider<MyLeagueService> league;
@@ -44,15 +48,32 @@ public class StartupWarmUp {
         this.notifications = notifications;
     }
 
+    @Override
+    public org.springframework.boot.health.contributor.Health health() {
+        boolean timedOut = readyAt > 0 && System.currentTimeMillis() - readyAt > MAX_WAIT_MS;
+        return done || !enabled || timedOut
+                ? org.springframework.boot.health.contributor.Health.up().build()
+                : org.springframework.boot.health.contributor.Health.outOfService().withDetail("warming", true).build();
+    }
+
     @EventListener(ApplicationReadyEvent.class)
     public void onReady() {
-        if (!enabled) return;
+        readyAt = System.currentTimeMillis();
+        if (!enabled) { done = true; return; }
         Thread worker = new Thread(this::warmUp, "jynlo-warmup");
         worker.setDaemon(true);
         worker.start();
     }
 
     void warmUp() {
+        try {
+            warmUpSteps();
+        } finally {
+            done = true;
+        }
+    }
+
+    private void warmUpSteps() {
         String user = warmUser();
         if (user == null) return;
         long started = System.currentTimeMillis();

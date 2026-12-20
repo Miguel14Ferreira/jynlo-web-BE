@@ -55,4 +55,17 @@ class StartupWarmUpTest {
                 provider(mock(NotificationsRepository.class))).warmUp();
         verifyNoInteractions(inbox);
     }
+
+    @Test
+    void reportsNotReadyUntilTheWarmUpFinishes() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        when(jdbc.queryForList(anyString(), eq(String.class))).thenReturn(List.of());
+        StartupWarmUp warmUp = new StartupWarmUp(provider(jdbc), provider(mock(InboxSummaryService.class)),
+                provider(mock(MyLeagueService.class)), provider(mock(SessionPaymentService.class)),
+                provider(mock(SocialFeedService.class)), provider(mock(NotificationsRepository.class)));
+        org.springframework.test.util.ReflectionTestUtils.setField(warmUp, "readyAt", System.currentTimeMillis());
+        org.junit.jupiter.api.Assertions.assertEquals("OUT_OF_SERVICE", warmUp.health().getStatus().getCode());
+        warmUp.warmUp();
+        org.junit.jupiter.api.Assertions.assertEquals("UP", warmUp.health().getStatus().getCode());
+    }
 }
