@@ -447,7 +447,9 @@ public class SessionServiceImpl implements SessionService {
         session.setExternalConfirmedParticipants(
                 request.externalConfirmedParticipants() == null ? 0 : request.externalConfirmedParticipants());
         session.setPriceAmount(request.priceAmount() == null ? BigDecimal.ZERO : request.priceAmount());
-        session.setPrivateGame(request.privateGame());
+        // Store test robots (Google Play pre-launch) may create games: they stay private, so they never
+        // show up in «Jogar», suggestions or nearby alerts for real people. The robot can still open its own game.
+        session.setPrivateGame(creator.isReviewAccount() ? Boolean.TRUE : request.privateGame());
         session.setPasswordHash(request.privateGame() && request.password() != null && !request.password().isBlank()
                 ? passwordHashService.encode(request.password()) : null);
         session.setLatitude(

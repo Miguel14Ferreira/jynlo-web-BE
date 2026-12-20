@@ -385,4 +385,36 @@ class SessionCreateCrosspostTest {
                 service.create(request(List.of(1L,2L,3L,4L,5L,6L)), "organizer"));
         verify(sessions,never()).save(any());
     }
+
+    @Test
+    void gamesCreatedByStoreTestRobotsArePrivateSoRealPeopleNeverSeeThem() {
+        Profile robot = new Profile(); robot.setId(8L); robot.setReviewAccount(true);
+        when(profiles.findUserByUsername("carytester65627")).thenReturn(Optional.of(robot));
+        when(sessions.save(any(Session.class))).thenAnswer(inv -> {
+            Session s = inv.getArgument(0);
+            s.setId(43L);
+            return s;
+        });
+        when(mapper.toDetail(any(Session.class), eq(robot))).thenReturn(mock(SessionDetailResponse.class));
+
+        service.create(request(null), "carytester65627");
+
+        verify(sessions, atLeastOnce()).save(argThat(session -> Boolean.TRUE.equals(session.getPrivateGame())));
+    }
+
+    @Test
+    void peoplesPublicGamesStayPublic() {
+        Profile person = new Profile(); person.setId(9L);
+        when(profiles.findUserByUsername("rui")).thenReturn(Optional.of(person));
+        when(sessions.save(any(Session.class))).thenAnswer(inv -> {
+            Session s = inv.getArgument(0);
+            s.setId(44L);
+            return s;
+        });
+        when(mapper.toDetail(any(Session.class), eq(person))).thenReturn(mock(SessionDetailResponse.class));
+
+        service.create(request(null), "rui");
+
+        verify(sessions, never()).save(argThat(session -> Boolean.TRUE.equals(session.getPrivateGame())));
+    }
 }

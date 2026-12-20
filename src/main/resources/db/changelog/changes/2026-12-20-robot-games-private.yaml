@@ -1,0 +1,12 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-20-robot-games-private
+      author: jynlo
+      comment: Games already created by store test robots stop showing up for real people (new ones are private from the start).
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: |-
+              UPDATE desporto24.session s SET private_game = TRUE
+               WHERE COALESCE(s.private_game, FALSE) = FALSE
+                 AND EXISTS (SELECT 1 FROM desporto24.profile p WHERE p.id = s.perfil_id AND p.review_account = TRUE);
