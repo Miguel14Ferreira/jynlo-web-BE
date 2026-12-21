@@ -89,6 +89,24 @@ public class CommunityCompetitionService {
         return buildOverview(communityId, seasonId);
     }
 
+    /**
+     * Only the main table, as {@code overview(communityId, username, null).standings()} returns it, for the
+     * home «A minha liga» card. Skips rounds, seasons and the per-sport, racket, race and overall tables,
+     * which the card never shows. Null when the community has rankings turned off.
+     */
+    @Transactional(readOnly = true)
+    public List<CommunityStandingResponse> mainStandings(Long communityId, String username) {
+        Profile actor = profile(username);
+        Community community = community(communityId);
+        requireAccess(community, actor);
+        if (!community.isRankingsEnabled()) return null;
+        List<String> sports = community.getSports() != null && !community.getSports().isEmpty()
+                ? community.getSports()
+                : community.getSport() == null ? List.of() : List.of(community.getSport());
+        if (!CommunityMatchPointsSport.showLegacyMatchStandings(sports, null)) return List.of();
+        return standings(community, acceptedAliasProfiles(communityId), standingEntries(communityId, null), null);
+    }
+
     /** Same overview without a membership check: only for communities with a public ranking page. */
     @Transactional(readOnly = true)
     public CommunityCompetitionOverviewResponse publicOverview(Long communityId, Long seasonId) {

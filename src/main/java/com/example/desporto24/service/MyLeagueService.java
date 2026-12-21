@@ -57,13 +57,14 @@ public class MyLeagueService {
                 .limit(MAX_COMMUNITIES)
                 .toList();
         for (Community community : communities) {
-            CommunityCompetitionOverviewResponse overview;
+            List<CommunityStandingResponse> rows;
             try {
-                overview = competitionService.overview(community.getId(), username, null);
+                // Main table only: the full overview also builds every round and the other tables (slow).
+                rows = competitionService.mainStandings(community.getId(), username);
             } catch (RuntimeException ignored) {
                 continue;
             }
-            MyLeagueResponse card = pick(community, overview, username);
+            MyLeagueResponse card = rows == null ? null : pick(community, rows, username);
             if (card != null && (best == null || card.position() < best.position()
                     || (card.position() == best.position() && card.games() > best.games()))) {
                 best = card;
@@ -77,7 +78,10 @@ public class MyLeagueService {
                 || (overview.settings() != null && !overview.settings().rankingsEnabled())) {
             return null;
         }
-        List<CommunityStandingResponse> rows = overview.standings();
+        return pick(community, overview.standings(), username);
+    }
+
+    static MyLeagueResponse pick(Community community, List<CommunityStandingResponse> rows, String username) {
         CommunityStandingResponse mine = rows.stream()
                 .filter(row -> row.username() != null && row.username().equalsIgnoreCase(username))
                 .findFirst().orElse(null);

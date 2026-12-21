@@ -60,8 +60,8 @@ class MyLeagueServiceTest {
         var member = org.mockito.Mockito.mock(com.example.desporto24.model.community.CommunityMember.class);
         org.mockito.Mockito.when(member.getCommunity()).thenReturn(community());
         org.mockito.Mockito.when(members.findByProfileIdOrderByJoinedAtDesc(1L)).thenReturn(List.of(member));
-        org.mockito.Mockito.when(competition.overview(7L, "Tiago", null))
-                .thenReturn(overview(true, List.of(row(1, "marco", 15, 6), row(2, "tiago", 12, 6))));
+        org.mockito.Mockito.when(competition.mainStandings(7L, "Tiago"))
+                .thenReturn(List.of(row(1, "marco", 15, 6), row(2, "tiago", 12, 6)));
         MyLeagueService service = new MyLeagueService(profiles, members, competition);
         long[] now = {1_000_000};
         service.clock = () -> now[0];
@@ -69,10 +69,11 @@ class MyLeagueServiceTest {
         assertThat(service.myLeague("Tiago")).get().extracting(MyLeagueResponse::position).isEqualTo(2);
         now[0] += 60_000;
         assertThat(service.myLeague("Tiago")).isPresent();
-        org.mockito.Mockito.verify(competition, org.mockito.Mockito.times(1)).overview(7L, "Tiago", null);
+        org.mockito.Mockito.verify(competition, org.mockito.Mockito.times(1)).mainStandings(7L, "Tiago");
 
         now[0] += MyLeagueService.CACHE_MILLIS;
         service.myLeague("Tiago");
-        org.mockito.Mockito.verify(competition, org.mockito.Mockito.times(2)).overview(7L, "Tiago", null);
+        org.mockito.Mockito.verify(competition, org.mockito.Mockito.times(2)).mainStandings(7L, "Tiago");
+        org.mockito.Mockito.verify(competition, org.mockito.Mockito.never()).overview(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any());
     }
 }

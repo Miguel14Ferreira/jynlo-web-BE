@@ -128,6 +128,14 @@ class CommunityCompetitionServiceTest {
         assertEquals(3, overview.settings().winPoints());
         assertEquals(2, overview.standings().size());
 
+        // «A minha liga» reads only the main table: same rows, without loading the rounds again.
+        org.mockito.Mockito.clearInvocations(roundRepository, seasonRepository);
+        assertEquals(overview.standings(), service.mainStandings(7L, "TMF14"));
+        org.mockito.Mockito.verifyNoInteractions(roundRepository, seasonRepository);
+        community.setRankingsEnabled(false);
+        assertEquals(null, service.mainStandings(7L, "TMF14"));
+        community.setRankingsEnabled(true);
+
         var leader = overview.standings().get(0);
         assertEquals("TMF14", leader.username());
         assertEquals(6, leader.points());
