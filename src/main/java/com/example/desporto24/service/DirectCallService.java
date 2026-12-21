@@ -74,6 +74,10 @@ public class DirectCallService {
     @Autowired(required = false)
     private CallNotificationService callAlerts;
 
+    /** Optional: only tells the caller early that the callee may not get the call. */
+    @Autowired(required = false)
+    private CallReachabilityService reachability;
+
     @Value("${LIVEKIT_URL:}")
     private String serverUrl;
     @Value("${LIVEKIT_API_KEY:}")
@@ -108,8 +112,13 @@ public class DirectCallService {
     private record Call(UUID id, String caller, String peer, String media,
                         String room, Instant expiresAt, String state) {}
 
+    /** peerReachable: only on a new call; false when the callee has no phone alerts and nothing open. */
     public record CallSession(UUID callId, String peer, String media,
-                              String serverUrl, String token, Instant expiresAt) {}
+                              String serverUrl, String token, Instant expiresAt, Boolean peerReachable) {
+        public CallSession(UUID callId, String peer, String media, String serverUrl, String token, Instant expiresAt) {
+            this(callId, peer, media, serverUrl, token, expiresAt, null);
+        }
+    }
 
     /** Incoming invitation only. Never includes the LiveKit token or credentials. */
     public record PendingInvitation(UUID callId, String caller, String peer,
@@ -351,7 +360,9 @@ public class DirectCallService {
         gateway.publishDirectCallEvent(caller, peer, id.toString(), media,
                 "RINGING", caller, call.expiresAt);
         if (callAlerts != null) callAlerts.incoming(call.caller, call.peer);
-        return session;
+        if (reachability == null) return session;
+        return new CallSession(session.callId(), session.peer(), session.media(), session.serverUrl(),
+                session.token(), session.expiresAt(), reachability.reachable(call.peer));
     }
 
     public synchronized CallSession accept(UUID id, String actor) {

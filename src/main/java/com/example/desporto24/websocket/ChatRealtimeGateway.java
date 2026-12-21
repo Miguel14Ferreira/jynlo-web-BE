@@ -169,6 +169,17 @@ public class ChatRealtimeGateway extends TextWebSocketHandler {
      * original sender. The caller must revalidate friendship/blocks. This
      * socket event is emitted after the cursor transaction commits.
      */
+    /** True when this user has at least one open realtime connection on this server. */
+    public boolean isConnected(String username) {
+        if (username == null) return false;
+        for (var entry : sessionsByUsername.entrySet()) {
+            if (entry.getKey().equalsIgnoreCase(username)) {
+                for (WebSocketSession socket : entry.getValue()) if (socket.isOpen()) return true;
+            }
+        }
+        return false;
+    }
+
     public void publishDirectReadReceipt(
             String senderUsername, String readerUsername, long lastReadMessageId) {
         if (senderUsername == null || readerUsername == null

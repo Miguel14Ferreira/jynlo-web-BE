@@ -50,6 +50,22 @@ class DirectCallServiceTest {
     }
 
     @Test
+    void newCallTellsTheCallerWhenTheCalleeCannotBeReached() {
+        assertNull(calls.start("ana", "bea", "voice").peerReachable(), "Unknown without the reachability check");
+        calls.end(calls.pendingFor("bea").callId(), "ana");
+        CallReachabilityService reach = mock(CallReachabilityService.class);
+        when(reach.reachable("bea")).thenReturn(false);
+        ReflectionTestUtils.setField(calls, "reachability", reach);
+        ((java.util.Map<?, ?>) ReflectionTestUtils.getField(calls, "lastStarted")).clear();
+
+        var call = calls.start("ana", "bea", "voice");
+
+        assertEquals(Boolean.FALSE, call.peerReachable());
+        // The call still rings: the callee may open the app within the minute.
+        assertNotNull(calls.pendingFor("bea"));
+    }
+
+    @Test
     void guestRevokedWhileMintingTokenCannotJoinOrAppearInRoster() {
         var call = calls.start("ana", "bea", "video");
         calls.accept(call.callId(), "bea");
