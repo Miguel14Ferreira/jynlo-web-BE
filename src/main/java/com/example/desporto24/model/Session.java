@@ -142,6 +142,10 @@ public class Session {
     @Column(name = "nearby_alerts_processed_at")
     private Instant nearbyAlertsProcessedAt;
 
+    /** Set once when the optional MVP vote closed and its winner (if any) was copied to the community round. */
+    @Column(name = "mvp_settled_at")
+    private Instant mvpSettledAt;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "audience")
     private SessionAudience audience;

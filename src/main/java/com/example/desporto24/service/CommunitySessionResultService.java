@@ -53,6 +53,16 @@ public class CommunitySessionResultService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.example.desporto24.repository.community.CommunityPlayerRepository communityPlayers;
 
+    /** Optional: the players' MVP vote, copied to a round recorded after the vote closed. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SessionMvpService mvpVotes;
+
+    private void applySettledMvp(Session session) {
+        if (mvpVotes != null && session != null && session.getMvpSettledAt() != null) {
+            mvpVotes.applyToCommunityRound(session);
+        }
+    }
+
     private List<com.example.desporto24.model.session.SessionGuestRequest> approvedGuests(Long sessionId) {
         if (guestRequests == null) return List.of();
         return guestRequests.findBySessionIdAndStatusOrderByCreatedAtAsc(sessionId,
@@ -394,6 +404,7 @@ public class CommunitySessionResultService {
                 .orElseThrow(() -> new IllegalStateException("Jornada não guardada"));
         round.setSourceSessionId(sessionId);
         rounds.saveAndFlush(round);
+        applySettledMvp(session);
         return response;
     }
 
@@ -454,6 +465,7 @@ public class CommunitySessionResultService {
                 .orElseThrow(() -> new IllegalStateException("Jornada não guardada"));
         round.setSourceSessionId(sessionId);
         rounds.saveAndFlush(round);
+        applySettledMvp(session);
         return response;
     }
 }

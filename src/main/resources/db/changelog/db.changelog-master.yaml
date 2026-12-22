@@ -720,3 +720,5 @@ databaseChangeLog:
       file: db/changelog/changes/2026-12-20-robot-games-private.yaml
   - include:
       file: db/changelog/changes/2026-12-20-notifications-username-index.yaml
+  - include:
+      file: db/changelog/changes/2026-12-22-session-mvp-vote.yaml
