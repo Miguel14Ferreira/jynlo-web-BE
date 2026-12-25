@@ -62,6 +62,13 @@ public class SessionShareController {
     @Autowired(required = false)
     private CommunityRepository communities;
     @Autowired(required = false)
+    private com.example.desporto24.service.share.ProfileShareCardService profileCards;
+
+    /** Test hook, like setCommunities. */
+    void setProfileCards(com.example.desporto24.service.share.ProfileShareCardService profileCards) {
+        this.profileCards = profileCards;
+    }
+    @Autowired(required = false)
     private com.example.desporto24.repository.social.SocialPostRepository posts;
     /** One link for everyone: with the organiser's guest token, people without an account can confirm too. */
     @Autowired(required = false)
@@ -209,7 +216,24 @@ public class SessionShareController {
         Card card = new Card("@" + handle + " na Jynlo",
                 "Vê o perfil de @" + handle + " e combina um jogo na Jynlo.");
         String path = org.springframework.web.util.UriUtils.encodePathSegment(handle, java.nio.charset.StandardCharsets.UTF_8);
-        return html(siteUrl + "/menu/profiles/" + path, apiUrl + "/api/share/profiles/" + path, card, null, false);
+        String image = profileCards == null ? null
+                : apiUrl + "/api/share/profiles/" + path + "/image.png?v=" + java.time.LocalDate.now(LISBON).toEpochDay();
+        return html(siteUrl + "/menu/profiles/" + path, apiUrl + "/api/share/profiles/" + path, card, image, image != null);
+    }
+
+    /** The profile's preview picture; unknown, blocked or invalid profiles get the generic picture. */
+    @GetMapping(value = "/profiles/{username}/image.png", produces = MediaType.IMAGE_PNG_VALUE)
+    public ResponseEntity<byte[]> profileImage(@PathVariable String username) {
+        String handle = username == null ? "" : username.trim();
+        byte[] png = null;
+        if (profileCards != null && USERNAME.matcher(handle).matches()) {
+            png = profileCards.card(handle).map(ShareImageRenderer::profile).orElse(null);
+        }
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.maxAge(Duration.ofMinutes(30)).cachePublic())
+                .header("X-Robots-Tag", "noindex")
+                .contentType(MediaType.IMAGE_PNG)
+                .body(png == null ? ShareImageRenderer.generic() : png);
     }
 
     private ResponseEntity<String> html(String url, String shareUrl, Card card, String image, boolean knownSize) {

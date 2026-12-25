@@ -97,6 +97,133 @@ public final class ShareImageRenderer {
         return png(image);
     }
 
+    /**
+     * A profile's preview: photo (or initials), name, @username, up to two sports and, for public
+     * profiles only, games played and the best public league position. Built from {@link ProfileCard},
+     * which already left out everything a private profile hides.
+     */
+    public record ProfileCard(String name, String username, BufferedImage photo, java.util.List<String> sports,
+                              Long games, Integer position, Integer total, String league, Long mvps) {}
+
+    public static byte[] profile(ProfileCard card) {
+        BufferedImage image = canvas();
+        Graphics2D g = graphics(image);
+        try {
+            g.setColor(new Color(0x12, 0x32, 0x3F));
+            g.setStroke(new java.awt.BasicStroke(2f));
+            g.draw(new Ellipse2D.Double(WIDTH - 360, -160, 520, 520));
+            drawWordmark(g);
+
+            boolean stats = card.games() != null && card.games() > 0 || card.position() != null;
+            int textRight = stats ? 740 : WIDTH - 64;
+
+            // Photo or initials, with the teal ring.
+            int cx = 64, cy = 238, size = 150;
+            g.setColor(TEAL);
+            g.fill(new Ellipse2D.Double(cx - 5, cy - 5, size + 10, size + 10));
+            java.awt.Shape circle = new Ellipse2D.Double(cx, cy, size, size);
+            if (card.photo() != null) {
+                java.awt.Shape old = g.getClip();
+                g.setClip(circle);
+                BufferedImage p = card.photo();
+                double scale = Math.max(size / (double) p.getWidth(), size / (double) p.getHeight());
+                int w = (int) Math.ceil(p.getWidth() * scale), h = (int) Math.ceil(p.getHeight() * scale);
+                g.drawImage(p, cx + (size - w) / 2, cy + (size - h) / 2, w, h, null);
+                g.setClip(old);
+            } else {
+                g.setPaint(new java.awt.GradientPaint(cx, cy, new Color(0x1C, 0x6B, 0x73), cx + size, cy + size, PANEL));
+                g.fill(circle);
+                String initials = initials(card.name());
+                g.setFont(Fonts.display(64f));
+                g.setColor(WHITE);
+                java.awt.FontMetrics fm = g.getFontMetrics();
+                g.drawString(initials, cx + (size - fm.stringWidth(initials)) / 2, cy + size / 2 + fm.getAscent() / 2 - 8);
+            }
+
+            int tx = cx + size + 36;
+            String name = clean(card.name()) == null ? "@" + card.username() : clean(card.name());
+            g.setFont(fit(g, Fonts.display(60f), name, textRight - tx));
+            g.setColor(WHITE);
+            g.drawString(name, tx, 300);
+            String handle = "@" + card.username();
+            g.setFont(fit(g, Fonts.regular(30f), handle, textRight - tx));
+            g.setColor(MUTED);
+            g.drawString(handle, tx, 346);
+            int px = tx;
+            if (card.sports() != null) {
+                g.setFont(Fonts.semiBold(24f));
+                for (String sport : card.sports()) {
+                    String label = clean(sport);
+                    if (label == null) continue;
+                    int w = g.getFontMetrics().stringWidth(label) + 36;
+                    if (px + w > textRight) break;
+                    g.setColor(PANEL);
+                    g.fill(new java.awt.geom.RoundRectangle2D.Double(px, 372, w, 44, 44, 44));
+                    g.setColor(MUTED);
+                    g.drawString(label, px + 18, 402);
+                    px += w + 12;
+                }
+            }
+
+            g.setFont(Fonts.semiBold(32f));
+            g.setColor(new Color(0x8D, 0xF4, 0xDF));
+            g.drawString("Combina um jogo comigo na Jynlo \u2192", 64, 560);
+
+            if (stats) {
+                int bx = 798, bw = 338, by = 172;
+                if (card.games() != null && card.games() > 0) {
+                    statBox(g, bx, by, bw, String.valueOf(card.games()), null,
+                            card.games() == 1 ? "jogo na Jynlo" : "jogos na Jynlo", null);
+                    by += 152;
+                }
+                if (card.position() != null) {
+                    String mvps = card.mvps() != null && card.mvps() > 0 ? card.mvps() + "\u00d7 MVP" : null;
+                    statBox(g, bx, by, bw, card.position() + ".\u00ba",
+                            card.total() == null ? null : "/" + card.total(), clean(card.league()), mvps);
+                }
+            }
+        } finally {
+            g.dispose();
+        }
+        return png(image);
+    }
+
+    private static void statBox(Graphics2D g, int x, int y, int w, String big, String small, String label, String accent) {
+        g.setColor(PANEL);
+        g.fill(new java.awt.geom.RoundRectangle2D.Double(x, y, w, 132, 26, 26));
+        g.setFont(Fonts.display(56f));
+        g.setColor(WHITE);
+        g.drawString(big, x + 28, y + 70);
+        if (small != null) {
+            int bw = g.getFontMetrics().stringWidth(big);
+            g.setFont(Fonts.semiBold(28f));
+            g.setColor(MUTED);
+            g.drawString(small, x + 28 + bw + 12, y + 70);
+        }
+        String text = label == null ? "" : label;
+        g.setFont(Fonts.regular(22f));
+        int max = w - 56 - (accent == null ? 0 : g.getFontMetrics().stringWidth(" \u00b7 " + accent));
+        while (!text.isEmpty() && g.getFontMetrics().stringWidth(text) > max) text = text.substring(0, text.length() - 1);
+        if (label != null && !text.equals(label)) text = text.trim() + "\u2026";
+        g.setColor(MUTED);
+        g.drawString(text, x + 28, y + 108);
+        if (accent != null) {
+            int lw = g.getFontMetrics().stringWidth(text.isEmpty() ? "" : text + " \u00b7 ");
+            if (!text.isEmpty()) g.drawString(text + " \u00b7 ", x + 28, y + 108);
+            g.setColor(new Color(0xF5, 0xA5, 0x24));
+            g.drawString(accent, x + 28 + lw, y + 108);
+        }
+    }
+
+    static String initials(String name) {
+        String n = clean(name);
+        if (n == null) return "?";
+        String[] parts = n.split(" ");
+        String first = parts[0].substring(0, 1);
+        String last = parts.length > 1 ? parts[parts.length - 1].substring(0, 1) : "";
+        return (first + last).toUpperCase(Locale.ROOT);
+    }
+
     /** The picture for anything that cannot be previewed, and the site's default card. */
     public static byte[] generic() {
         byte[] cached = generic;

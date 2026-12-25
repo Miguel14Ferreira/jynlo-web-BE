@@ -20,6 +20,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -255,5 +256,24 @@ class SessionShareControllerTest {
         assertTrue(body.contains("url=https://d24sports.com/menu/profiles/Blas%20Manuel\""));
         String accented = controller.profile("Vasco Coração").getBody();
         assertTrue(accented.contains("/menu/profiles/Vasco%20Cora%C3%A7%C3%A3o"));
+    }
+
+    @Test
+    void profileShareUsesItsOwnPicture() throws Exception {
+        var cards = org.mockito.Mockito.mock(com.example.desporto24.service.share.ProfileShareCardService.class);
+        when(cards.card("joao.silva")).thenReturn(Optional.of(new com.example.desporto24.service.share.ShareImageRenderer.ProfileCard(
+                "João Silva", "joao.silva", null, java.util.List.of("Futsal"), 10L, null, null, null, null)));
+        controller.setProfileCards(cards);
+
+        String body = controller.profile("joao.silva").getBody();
+        assertTrue(body.contains("og:image\" content=\"https://api.d24sports.com/api/share/profiles/joao.silva/image.png?v="));
+
+        var image = controller.profileImage("joao.silva");
+        assertEquals(org.springframework.http.MediaType.IMAGE_PNG, image.getHeaders().getContentType());
+        var png = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(image.getBody()));
+        assertEquals(1200, png.getWidth());
+        // Unknown or invalid names still get a picture (the generic one), never an error.
+        assertNotNull(controller.profileImage("<script>").getBody());
+        assertNotNull(controller.profileImage("ninguem").getBody());
     }
 }
