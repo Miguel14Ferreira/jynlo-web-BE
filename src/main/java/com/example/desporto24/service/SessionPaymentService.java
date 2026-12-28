@@ -346,6 +346,7 @@ public class SessionPaymentService {
     private static final java.time.ZoneId LISBON = java.time.ZoneId.of("Europe/Lisbon");
     /** Follow-ups stop for games older than this: a late reminder about a game from weeks ago helps nobody. */
     public static final java.time.Duration FOLLOW_UP_WINDOW = java.time.Duration.ofDays(10);
+    static final java.time.Duration MIN_FOLLOW_UP_GAP = java.time.Duration.ofHours(20);
 
     /** Follow-up 1 is due the day after the game at 19:00 (Lisbon); follow-up 2 three days after, same time. */
     public static Instant followUpDue(Session session, int stage) {
@@ -376,11 +377,15 @@ public class SessionPaymentService {
         }
         int stage;
         if (setup.getFollowUp1At() == null) {
-            if (now.isBefore(followUpDue(session, 1))) return 0;
-            stage = 1;
+            Instant due1 = followUpDue(session, 1);
+            if (now.isBefore(due1)) return 0;
             setup.setFollowUp1At(now);
+            // Games that already ended days ago when this started: no catch-up burst, only the later one.
+            if (now.isAfter(due1.plus(java.time.Duration.ofHours(24)))) { setups.save(setup); return 0; }
+            stage = 1;
         } else {
-            if (now.isBefore(followUpDue(session, 2))) return 0;
+            // Never two follow-ups close together: at least 20 hours after the previous one.
+            if (now.isBefore(followUpDue(session, 2)) || now.isBefore(setup.getFollowUp1At().plus(MIN_FOLLOW_UP_GAP))) return 0;
             stage = 2;
             setup.setFollowUp2At(now);
         }

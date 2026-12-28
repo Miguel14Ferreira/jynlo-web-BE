@@ -574,4 +574,14 @@ class SessionPaymentServiceTest {
         assertEquals(0, service.sendFollowUp(7L, dayAfter));
         assertNotNull(setup.getFollowUp1At(), "the stage still counts as done");
     }
+
+    @Test
+    void neverSendsTwoFollowUpsCloseTogetherOrCatchesUpOldGamesInABurst() {
+        paidGame("ONLINE");
+        java.time.Instant late = java.time.Instant.parse("2026-12-24T10:00:00Z");
+        assertEquals(0, service.sendFollowUp(7L, late), "first seen days later: the day-after one is skipped");
+        assertNotNull(setup.getFollowUp1At());
+        assertEquals(0, service.sendFollowUp(7L, late.plusSeconds(600)), "and the next one waits 20 hours");
+        assertEquals(3, service.sendFollowUp(7L, late.plus(java.time.Duration.ofHours(21))), "rui, bea and the summary");
+    }
 }
