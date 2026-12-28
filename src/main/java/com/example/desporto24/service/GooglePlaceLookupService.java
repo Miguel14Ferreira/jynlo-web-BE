@@ -17,7 +17,9 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /** Optional server-side Google Places (New) proxy. The API key is never returned
- * to the browser. If not configured, clients use their non-Google fallback. */
+ * to the browser. Off unless GOOGLE_PLACES_ENABLED=true (the Google Cloud trial ended
+ * and Jynlo pays for nothing here): suggestions then come back empty at once and the
+ * site and app use their free OpenStreetMap/Photon and GeoNames search instead. */
 @Service
 public class GooglePlaceLookupService {
     private final ObjectMapper json = new ObjectMapper();
@@ -28,6 +30,7 @@ public class GooglePlaceLookupService {
     private static final Pattern SESSION = Pattern.compile("[A-Za-z0-9_-]{8,36}");
 
     @Value("${GOOGLE_PLACES_API_KEY:}") private String apiKey;
+    @Value("${GOOGLE_PLACES_ENABLED:false}") private boolean enabled;
     private final java.util.concurrent.ConcurrentHashMap<String,Quota> quotas =
         new java.util.concurrent.ConcurrentHashMap<>();
     private static final class Quota {
@@ -60,6 +63,8 @@ public class GooglePlaceLookupService {
         return suggest(value,session,"anonymous");
     }
     public Suggestions suggest(String value,String session,String viewer) {
+        // Older app versions still ask here first; an empty answer sends them straight to the free search.
+        if(!enabled) return new Suggestions("open",List.of());
         requireEnabled();
         throttle(viewer);
         String query=value==null?"":value.strip();
@@ -109,7 +114,7 @@ public class GooglePlaceLookupService {
     }
 
     private void requireEnabled() {
-        if(apiKey==null||apiKey.isBlank())
+        if(!enabled||apiKey==null||apiKey.isBlank())
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                 "Google Places ainda não configurado");
     }
