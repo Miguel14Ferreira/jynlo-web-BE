@@ -55,7 +55,7 @@ class SessionShareControllerTest {
 
         assertTrue(body.contains("og:title\" content=\"Padel &lt;Porto&gt; · comunidade na Jynlo\""));
         assertTrue(body.contains("og:description\" content=\"Jogos todas as semanas\""));
-        assertTrue(body.contains("og:url\" content=\"https://api.d24sports.com/api/share/communities/5\""));
+        assertTrue(body.contains("og:url\" content=\"https://d24sports.com/s/communities/5\""));
         assertTrue(body.contains("og:image\" content=\"https://d24sports.com/media/communities/5.jpg\""));
         assertFalse(body.contains("og:image:width"));
     }
@@ -119,7 +119,7 @@ class SessionShareControllerTest {
         String body = controller.profile("joao.silva").getBody();
 
         assertTrue(body.contains("og:title\" content=\"@joao.silva na Jynlo\""));
-        assertTrue(body.contains("og:url\" content=\"https://api.d24sports.com/api/share/profiles/joao.silva\""));
+        assertTrue(body.contains("og:url\" content=\"https://d24sports.com/s/profiles/joao.silva\""));
     }
 
     @Test
@@ -149,7 +149,7 @@ class SessionShareControllerTest {
         assertTrue(body.contains("og:title\" content=\"Padel em Lisboa · "));
         assertTrue(body.contains("20:30"));
         assertTrue(body.contains("1 vaga livre. Junta-te a este jogo na Jynlo."));
-        assertTrue(body.contains("og:url\" content=\"https://api.d24sports.com/api/share/sessions/7\""));
+        assertTrue(body.contains("og:url\" content=\"https://d24sports.com/s/sessions/7\""));
         assertTrue(body.contains("rel=\"canonical\" href=\"https://d24sports.com/sessions/7\""));
         // The game's own picture, versioned by spots and status so cached previews refresh.
         assertTrue(body.contains("og:image\" content=\"https://api.d24sports.com/api/share/sessions/7/image.png?v=3-4-open-"));

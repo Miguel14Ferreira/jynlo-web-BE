@@ -112,7 +112,7 @@ public class SessionShareController {
             // Same card as a public game, and the person lands on the page where they can confirm without an account.
             String q = "?guest=" + guest;
             String image = apiUrl + "/api/share/sessions/" + id + "/image.png" + q + "&v=" + imageVersion(invited);
-            return html(siteUrl + "/sessions/" + id + q, apiUrl + "/api/share/sessions/" + id + q, cardFor(invited), image, true);
+            return html(siteUrl + "/sessions/" + id + q, siteUrl + "/s/sessions/" + id + q, cardFor(invited), image, true);
         }
         Card card;
         String image = null;
@@ -125,7 +125,7 @@ public class SessionShareController {
         } catch (SessionNotFound notPreviewable) {
             card = new Card(GENERIC_TITLE, GENERIC_DESCRIPTION);
         }
-        return html(siteUrl + "/sessions/" + id, apiUrl + "/api/share/sessions/" + id, card, image, image != null);
+        return html(siteUrl + "/sessions/" + id, siteUrl + "/s/sessions/" + id, card, image, image != null);
     }
 
     /**
@@ -167,7 +167,7 @@ public class SessionShareController {
         Community community = communities == null ? null : communities.findWithSportsById(id).orElse(null);
         Card card = community == null ? new Card(GENERIC_TITLE, GENERIC_DESCRIPTION) : cardFor(community);
         String image = community == null ? null : mediaUrl(community.getPhotoUrl());
-        return html(siteUrl + "/menu/communities/" + id, apiUrl + "/api/share/communities/" + id, card, image, false);
+        return html(siteUrl + "/menu/communities/" + id, siteUrl + "/s/communities/" + id, card, image, false);
     }
 
     /**
@@ -181,7 +181,7 @@ public class SessionShareController {
         var author = post == null ? null : post.getAuthor();
         if (post == null || author == null || author.isPrivateProfile()
                 || author.getModerationSuspendedAt() != null || !Boolean.TRUE.equals(author.getEnabled())) {
-            return html(siteUrl + "/posts/" + id, apiUrl + "/api/share/posts/" + id,
+            return html(siteUrl + "/posts/" + id, siteUrl + "/s/posts/" + id,
                     new Card(GENERIC_TITLE, GENERIC_DESCRIPTION), null, false);
         }
         String name = clean(author.getFullName());
@@ -199,7 +199,7 @@ public class SessionShareController {
                     .map(m -> mediaUrl(m.getUrl())).filter(java.util.Objects::nonNull).findFirst().orElse(null);
         }
         if (image == null) image = mediaUrl(author.getProfilePicUrl());
-        return html(siteUrl + "/posts/" + id, apiUrl + "/api/share/posts/" + id, card, image, false);
+        return html(siteUrl + "/posts/" + id, siteUrl + "/s/posts/" + id, card, image, false);
     }
 
     /**
@@ -218,7 +218,7 @@ public class SessionShareController {
         String path = org.springframework.web.util.UriUtils.encodePathSegment(handle, java.nio.charset.StandardCharsets.UTF_8);
         String image = profileCards == null ? null
                 : apiUrl + "/api/share/profiles/" + path + "/image.png?v=" + java.time.LocalDate.now(LISBON).toEpochDay();
-        return html(siteUrl + "/menu/profiles/" + path, apiUrl + "/api/share/profiles/" + path, card, image, image != null);
+        return html(siteUrl + "/menu/profiles/" + path, siteUrl + "/s/profiles/" + path, card, image, image != null);
     }
 
     /** The profile's preview picture; unknown, blocked or invalid profiles get the generic picture. */
@@ -298,8 +298,9 @@ public class SessionShareController {
     }
 
     /**
-     * The card is read by WhatsApp, Facebook and others from this address, so og:url points here (Facebook
-     * would otherwise re-read the site's generic page). People are sent straight on to the site, where the
+     * The card is read by WhatsApp, Facebook and others from this page, so og:url points back to it through the
+     * site's /s/… address (Render rewrites /s/* to /api/share/*); Facebook would otherwise re-read the site's
+     * generic page. People are sent straight on to the site, where the
      * app takes over through its universal/app links when it is installed.
      */
     private String page(String url, String shareUrl, Card card, String customImage, boolean knownSize) {
