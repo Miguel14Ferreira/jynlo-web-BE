@@ -23,4 +23,19 @@ public interface SessionPaymentSetupRepository extends JpaRepository<SessionPaym
             order by s.gameDate asc
             """)
     List<Long> findDueForPostGameReminder(@Param("after") Date after, @Param("before") Date before, Pageable pageable);
+
+    /** Paid games of the last days already reminded after the game, whose follow-ups are not all sent yet. */
+    @Query("""
+            select p.sessionId from SessionPaymentSetup p, Session s
+            where s.id = p.sessionId
+              and p.method in ('MBWAY', 'TRANSFER', 'ONLINE', 'IN_PERSON')
+              and p.postGameReminderAt is not null
+              and p.followUp2At is null
+              and p.autoRemindersOff = false
+              and s.gameDate > :after
+              and s.priceAmount > 0
+              and s.status <> com.example.desporto24.enumeration.SessionStatus.CANCELLED
+            order by s.gameDate asc
+            """)
+    List<Long> findDueForPaymentFollowUp(@Param("after") Date after, Pageable pageable);
 }

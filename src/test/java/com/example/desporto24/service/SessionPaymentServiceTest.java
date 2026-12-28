@@ -493,4 +493,85 @@ class SessionPaymentServiceTest {
         assertEquals("rui", captor.getValue().getUsername(), "only who played is asked to pay");
         assertFalse(SessionPaymentService.played(participants.findBySessionIdAndStateOrderByJoinedAtAsc(7L, ParticipantState.ACTIVE).get(2)));
     }
+
+    // ---- automatic follow-ups (day after and three days after the game, then a summary to the organiser)
+
+    private static final java.time.Instant GAME = java.time.Instant.parse("2026-12-20T20:00:00Z");
+
+    private void paidGame(String method) {
+        Session session = sessions.findById(7L).orElseThrow();
+        session.setSport("Futsal");
+        session.setGameDate(java.util.Date.from(GAME));
+        setup = new SessionPaymentSetup();
+        setup.setSessionId(7L);
+        setup.setMethod(method);
+        setup.setMbwayPhone("912345678");
+        setup.setUpdatedAt(GAME);
+        setup.setPostGameReminderAt(GAME.plusSeconds(3600));
+    }
+
+    @Test
+    void inAppPaymentsGetTwoFollowUpsAndThenOneSummaryToTheOrganiser() {
+        paidGame("ONLINE");
+        java.time.Instant dayAfter = java.time.Instant.parse("2026-12-21T19:00:00Z");
+        java.time.Instant threeDaysAfter = java.time.Instant.parse("2026-12-23T19:00:00Z");
+        assertEquals(dayAfter, SessionPaymentService.followUpDue(sessions.findById(7L).orElseThrow(), 1));
+        assertEquals(threeDaysAfter, SessionPaymentService.followUpDue(sessions.findById(7L).orElseThrow(), 2));
+
+        assertEquals(0, service.sendFollowUp(7L, dayAfter.minusSeconds(60)), "not before 19:00 the day after");
+        assertEquals(2, service.sendFollowUp(7L, dayAfter), "rui and bea still owe");
+        assertEquals(0, service.sendFollowUp(7L, dayAfter.plusSeconds(600)), "the same stage never repeats");
+        assertEquals(0, service.sendFollowUp(7L, threeDaysAfter.minusSeconds(60)));
+
+        SessionParticipantPayment paid = new SessionParticipantPayment();
+        paid.setParticipantId(30L);
+        paid.setConfirmedAt(threeDaysAfter.minusSeconds(3600));
+        store.put(30L, paid);
+        assertEquals(2, service.sendFollowUp(7L, threeDaysAfter), "only rui now, plus the organiser's summary");
+        assertNotNull(setup.getOrganiserSummaryAt());
+        assertEquals(0, service.sendFollowUp(7L, threeDaysAfter.plusSeconds(86_400)), "nothing after the second");
+    }
+
+    @Test
+    void otherWaysToPayOnlyFollowUpOnceTheOrganiserMarksWhoPaid() {
+        paidGame("MBWAY");
+        java.time.Instant dayAfter = java.time.Instant.parse("2026-12-21T19:00:00Z");
+        assertEquals(0, service.sendFollowUp(7L, dayAfter), "nobody marked: «not paid» is unknown, so nothing is sent");
+
+        paidGame("MBWAY");
+        SessionParticipantPayment bea = new SessionParticipantPayment();
+        bea.setParticipantId(30L);
+        bea.setConfirmedAt(dayAfter.minusSeconds(3600));
+        store.put(30L, bea);
+        SessionParticipantPayment rui = new SessionParticipantPayment();
+        rui.setParticipantId(20L);
+        rui.setClaimedAt(dayAfter.minusSeconds(7200));
+        store.put(20L, rui);
+        assertEquals(0, service.sendFollowUp(7L, dayAfter), "bea confirmed and rui said «já paguei»: nobody owes");
+
+        store.remove(20L);
+        paidGame("MBWAY");
+        assertEquals(1, service.sendFollowUp(7L, dayAfter), "rui still owes");
+    }
+
+    @Test
+    void organiserCanTurnFollowUpsOffAndOldGamesAreLeftAlone() {
+        paidGame("ONLINE");
+        assertThrows(ResponseStatusException.class, () -> service.setAutoReminders(7L, "rui", true));
+        assertEquals(Boolean.TRUE, service.setAutoReminders(7L, "ana", true).autoRemindersOff());
+        assertEquals(0, service.sendFollowUp(7L, java.time.Instant.parse("2026-12-21T19:00:00Z")));
+
+        paidGame("ONLINE");
+        assertEquals(0, service.sendFollowUp(7L, GAME.plus(java.time.Duration.ofDays(11))));
+        assertNotNull(setup.getFollowUp2At(), "a game older than 10 days is closed for follow-ups");
+    }
+
+    @Test
+    void aReminderSentByHandInTheLast12HoursSkipsTheRound() {
+        paidGame("ONLINE");
+        java.time.Instant dayAfter = java.time.Instant.parse("2026-12-21T19:00:00Z");
+        setup.setLastReminderAt(dayAfter.minusSeconds(3600));
+        assertEquals(0, service.sendFollowUp(7L, dayAfter));
+        assertNotNull(setup.getFollowUp1At(), "the stage still counts as done");
+    }
 }

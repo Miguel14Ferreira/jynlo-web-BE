@@ -39,6 +39,15 @@ public class SessionPaymentController {
         return service.remindUnpaid(id, auth.getName());
     }
 
+    /** Organiser: automatic payment follow-ups on or off for this game. */
+    @PutMapping("/auto-reminders")
+    public SessionPaymentService.Payments autoReminders(@PathVariable Long id, @RequestBody AutoRemindersRequest request,
+                                                        Authentication auth) {
+        return service.setAutoReminders(id, auth.getName(), request != null && Boolean.TRUE.equals(request.off()));
+    }
+
+    public record AutoRemindersRequest(Boolean off) {}
+
     @PutMapping("/me")
     public SessionPaymentService.Payments claim(@PathVariable Long id, @RequestBody PaidRequest request,
                                                 Authentication auth) {

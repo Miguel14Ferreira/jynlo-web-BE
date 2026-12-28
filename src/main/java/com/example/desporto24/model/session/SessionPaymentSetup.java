@@ -42,4 +42,19 @@ public class SessionPaymentSetup {
     /** When the organiser was told that everyone has paid (sent once). */
     @Column(name = "all_paid_notified_at")
     private Instant allPaidNotifiedAt;
+
+    /** Automatic follow-ups to players still owing: the day after the game and three days after (19:00 Lisbon). */
+    @Column(name = "follow_up_1_at")
+    private Instant followUp1At;
+
+    @Column(name = "follow_up_2_at")
+    private Instant followUp2At;
+
+    /** When the organiser was told who still owes, with the second follow-up (sent once). */
+    @Column(name = "organiser_summary_at")
+    private Instant organiserSummaryAt;
+
+    /** Organiser turned the automatic follow-ups off for this game (friends who settle up elsewhere). */
+    @Column(name = "auto_reminders_off", nullable = false)
+    private boolean autoRemindersOff;
 }

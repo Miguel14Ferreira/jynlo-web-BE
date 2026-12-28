@@ -19,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -56,7 +57,13 @@ public class SessionPaymentService {
     public record Payments(BigDecimal priceAmount, boolean organiser, String method, String mbwayPhone,
                            Mine me, int confirmedCount, int playerCount, List<Player> players,
                            Instant lastReminderAt, Payee payee, Instant payOpensAt,
-                           String iban, String ibanHolder) {
+                           String iban, String ibanHolder, Boolean autoRemindersOff) {
+        public Payments(BigDecimal priceAmount, boolean organiser, String method, String mbwayPhone,
+                        Mine me, int confirmedCount, int playerCount, List<Player> players,
+                        Instant lastReminderAt, Payee payee, Instant payOpensAt, String iban, String ibanHolder) {
+            this(priceAmount, organiser, method, mbwayPhone, me, confirmedCount, playerCount,
+                    players, lastReminderAt, payee, payOpensAt, iban, ibanHolder, null);
+        }
         public Payments(BigDecimal priceAmount, boolean organiser, String method, String mbwayPhone,
                         Mine me, int confirmedCount, int playerCount, List<Player> players,
                         Instant lastReminderAt, Payee payee, Instant payOpensAt) {
@@ -336,6 +343,110 @@ public class SessionPaymentService {
         return sent;
     }
 
+    private static final java.time.ZoneId LISBON = java.time.ZoneId.of("Europe/Lisbon");
+    /** Follow-ups stop for games older than this: a late reminder about a game from weeks ago helps nobody. */
+    public static final java.time.Duration FOLLOW_UP_WINDOW = java.time.Duration.ofDays(10);
+
+    /** Follow-up 1 is due the day after the game at 19:00 (Lisbon); follow-up 2 three days after, same time. */
+    public static Instant followUpDue(Session session, int stage) {
+        java.time.LocalDate day = session.getGameDate().toInstant().atZone(LISBON).toLocalDate();
+        return day.plusDays(stage == 1 ? 1 : 3).atTime(19, 0).atZone(LISBON).toInstant();
+    }
+
+    /**
+     * Automatic follow-ups for players who still owe, at most two after the first reminder: the day after the
+     * game and three days after, then the organiser gets one summary. Only players with nothing marked (no
+     * «já paguei», not confirmed, not paid in the app). In-app payments are always known; MB WAY, transfer and
+     * in-person games only once the organiser has started marking who paid — otherwise everyone would look unpaid.
+     * Each stage is recorded before sending, so it never repeats; the organiser can turn it off per game.
+     */
+    @Transactional
+    public int sendFollowUp(Long sessionId, Instant now) {
+        SessionPaymentSetup setup = setups.findById(sessionId).orElse(null);
+        Session session = sessions.findById(sessionId).orElse(null);
+        if (setup == null || session == null || session.getGameDate() == null
+                || setup.getPostGameReminderAt() == null || setup.getFollowUp2At() != null) return 0;
+        boolean stale = session.getGameDate().toInstant().plus(FOLLOW_UP_WINDOW).isBefore(now);
+        boolean off = setup.isAutoRemindersOff() || stale
+                || session.getStatus() == com.example.desporto24.enumeration.SessionStatus.CANCELLED
+                || session.getPriceAmount() == null || session.getPriceAmount().signum() <= 0;
+        if (off) {
+            if (stale) { setup.setFollowUp2At(now); setups.save(setup); }
+            return 0;
+        }
+        int stage;
+        if (setup.getFollowUp1At() == null) {
+            if (now.isBefore(followUpDue(session, 1))) return 0;
+            stage = 1;
+            setup.setFollowUp1At(now);
+        } else {
+            if (now.isBefore(followUpDue(session, 2))) return 0;
+            stage = 2;
+            setup.setFollowUp2At(now);
+        }
+        setups.save(setup);
+        String method = setup.getMethod();
+        boolean online = ONLINE.equals(method);
+        List<SessionParticipant> players = active(sessionId).stream()
+                .filter(p -> p.getProfile() != null && !isOrganiser(session, p.getProfile()))
+                .toList();
+        Map<Long, SessionParticipantPayment> rows = payments
+                .findAllById(players.stream().map(SessionParticipant::getId).toList())
+                .stream().collect(Collectors.toMap(SessionParticipantPayment::getParticipantId, Function.identity()));
+        List<com.example.desporto24.model.session.SessionGuestRequest> guests = approvedGuests(sessionId);
+        boolean tracked = rows.values().stream().anyMatch(r -> r.getConfirmedAt() != null)
+                || guests.stream().anyMatch(g -> g.getPaidConfirmedAt() != null);
+        if (!online && !tracked) return 0;
+        java.util.Set<Long> paidOnline = online && this.online != null ? this.online.paidOnline(sessionId) : java.util.Set.of();
+        List<SessionParticipant> owing = players.stream().filter(p -> {
+            SessionParticipantPayment row = rows.get(p.getId());
+            return !paidOnline.contains(p.getId())
+                    && (row == null || (row.getClaimedAt() == null && row.getConfirmedAt() == null));
+        }).toList();
+        long guestsOwing = guests.stream().filter(g -> g.getPaidConfirmedAt() == null).count();
+        // The organiser reminded by hand in the last 12 hours: skip this round, it would only repeat it.
+        boolean justReminded = setup.getLastReminderAt() != null && setup.getLastReminderAt().plus(REMINDER_GAP).isAfter(now);
+        String amount = amountLabel(session.getPriceAmount());
+        String game = sport(session);
+        int sent = 0;
+        if (!justReminded) {
+            for (SessionParticipant player : owing) {
+                String body = online
+                        ? "Paga aqui " + amount + ", por MB WAY ou cartão. Ficas marcado como pago automaticamente."
+                        : IN_PERSON.equals(method)
+                        ? "Se já pagaste " + amount + " ao organizador, toca aqui e marca «Já paguei»."
+                        : "Toca aqui para ver como pagar " + amount + ". Depois marca «Já paguei».";
+                notify(player.getProfile(), session, "Ainda falta pagar o jogo de " + game, body);
+                sent++;
+            }
+        }
+        long stillOwing = owing.size() + guestsOwing;
+        Profile organiser = session.getProfile();
+        if (stage == 2 && stillOwing > 0 && organiser != null && setup.getOrganiserSummaryAt() == null) {
+            setup.setOrganiserSummaryAt(now);
+            setups.save(setup);
+            String day = session.getGameDate().toInstant().atZone(LISBON)
+                    .format(java.time.format.DateTimeFormatter.ofPattern("d/M"));
+            notify(organiser, session, stillOwing == 1 ? "Falta 1 pagamento do jogo de " + game + " (" + day + ")"
+                            : "Faltam " + stillOwing + " pagamentos do jogo de " + game + " (" + day + ")",
+                    "Já foram lembrados 3 vezes. Abre a lista de pagamentos para marcar como pago ou lembrar outra vez.");
+            sent++;
+        }
+        return sent;
+    }
+
+    /** Organiser: turn the automatic payment follow-ups off (or back on) for this game. */
+    @Transactional
+    public Payments setAutoReminders(Long sessionId, String username, boolean off) {
+        Access access = access(sessionId, username);
+        if (!access.organiser()) throw forbidden("Só o organizador pode mudar os lembretes automáticos");
+        SessionPaymentSetup setup = setups.findById(sessionId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Escolhe primeiro como se paga"));
+        setup.setAutoRemindersOff(off);
+        setups.save(setup);
+        return view(access);
+    }
+
     /** Player: "já paguei" (true) or undo (false). Never confirms the payment. */
     @Transactional
     public Payments claim(Long sessionId, String username, boolean paid) {
@@ -569,7 +680,8 @@ public class SessionPaymentService {
                 setup == null ? null : setup.getMethod(), phone, mine, confirmed, players.size() + guests.size(), list,
                 access.organiser() && setup != null ? setup.getLastReminderAt() : null,
                 payee(access.session()), payOpensAt(access.session()),
-                showsDetails ? setup.getIban() : null, showsDetails ? setup.getIbanHolder() : null);
+                showsDetails ? setup.getIban() : null, showsDetails ? setup.getIbanHolder() : null,
+                access.organiser() && setup != null ? setup.isAutoRemindersOff() : null);
     }
 
     /**

@@ -1,0 +1,12 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-28-payment-follow-ups
+      author: jynlo
+      comment: Automatic payment follow-ups (day after and three days after the game), organiser summary, and a per-game switch to turn them off.
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE desporto24.session_payment_setup ADD COLUMN IF NOT EXISTS follow_up_1_at TIMESTAMP WITH TIME ZONE;
+              ALTER TABLE desporto24.session_payment_setup ADD COLUMN IF NOT EXISTS follow_up_2_at TIMESTAMP WITH TIME ZONE;
+              ALTER TABLE desporto24.session_payment_setup ADD COLUMN IF NOT EXISTS organiser_summary_at TIMESTAMP WITH TIME ZONE;
+              ALTER TABLE desporto24.session_payment_setup ADD COLUMN IF NOT EXISTS auto_reminders_off BOOLEAN NOT NULL DEFAULT FALSE;
