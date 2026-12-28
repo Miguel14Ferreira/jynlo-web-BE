@@ -155,6 +155,15 @@ public class ExceptionHandling {
         return createHttpResponse(BAD_REQUEST, exception.getMessage());
     }
 
+    /**
+     * A path that does not exist (bots probing /swagger-ui/, /.env, ...): plain 404,
+     * not logged as an error and kept out of the daily error digest.
+     */
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    public ResponseEntity<HttpResponse> noResourceFoundException(org.springframework.web.servlet.resource.NoResourceFoundException exception){
+        return createHttpResponse(NOT_FOUND, "Página não encontrada");
+    }
+
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<HttpResponse> methodNotSupportedException(HttpRequestMethodNotSupportedException exception){
         HttpMethod supportedMethod = Objects.requireNonNull(exception.getSupportedHttpMethods()).iterator().next();
