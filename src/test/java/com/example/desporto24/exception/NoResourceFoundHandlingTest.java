@@ -17,6 +17,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Bots probing paths that don't exist get a 404 and never land in the daily error digest. */
 class NoResourceFoundHandlingTest {
 
+    /** A checked failure that no specific handler maps, so it reaches the generic 500 handler. */
+    static class Boom extends Exception {
+        Boom() { super("real failure"); }
+    }
+
     @RestController
     static class Fixture {
         @GetMapping("/swagger-ui/")
@@ -25,8 +30,8 @@ class NoResourceFoundHandlingTest {
         }
 
         @GetMapping("/test/boom")
-        void boom() {
-            throw new IllegalStateException("real failure");
+        void boom() throws Boom {
+            throw new Boom();
         }
     }
 
@@ -49,6 +54,6 @@ class NoResourceFoundHandlingTest {
     void realFailureIsStillRecorded() throws Exception {
         ErrorLogService errorLog = mock(ErrorLogService.class);
         mvc(errorLog).perform(get("/test/boom")).andExpect(status().isInternalServerError());
-        verify(errorLog).recordServer(any(IllegalStateException.class), eq("/test/boom"));
+        verify(errorLog).recordServer(any(Boom.class), eq("/test/boom"));
     }
 }
