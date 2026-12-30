@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -148,7 +149,7 @@ class SessionShareControllerTest {
         assertEquals(200, response.getStatusCode().value());
         assertTrue(body.contains("og:title\" content=\"Padel em Lisboa · "));
         assertTrue(body.contains("20:30"));
-        assertTrue(body.contains("1 vaga livre. Junta-te a este jogo na Jynlo."));
+        assertTrue(body.contains("✅ 3 inscritos · 1 vaga livre. Toca para entrar no jogo."));
         assertTrue(body.contains("og:url\" content=\"https://d24sports.com/s/sessions/7\""));
         assertTrue(body.contains("rel=\"canonical\" href=\"https://d24sports.com/sessions/7\""));
         // The game's own picture, versioned by spots and status so cached previews refresh.
@@ -192,7 +193,7 @@ class SessionShareControllerTest {
     void severalFreeSpotsUsePlural() {
         when(sessionService.publicPreview(7L)).thenReturn(preview("Futebol 7", "Porto", 14, 10, SessionStatus.OPEN));
 
-        assertTrue(controller.session(7L, null).getBody().contains("4 vagas livres."));
+        assertTrue(controller.session(7L, null).getBody().contains("✅ 10 inscritos · 4 vagas livres."));
     }
 
     @Test
@@ -201,7 +202,7 @@ class SessionShareControllerTest {
         when(sessionService.publicPreview(2L)).thenReturn(preview("Padel", "Lisboa", 4, 2, SessionStatus.CANCELLED));
         when(sessionService.publicPreview(3L)).thenReturn(preview("Padel", "Lisboa", 4, 4, SessionStatus.COMPLETED));
 
-        assertTrue(controller.session(1L, null).getBody().contains("Jogo completo."));
+        assertTrue(controller.session(1L, null).getBody().contains("✅ 4 inscritos · Jogo completo."));
         assertTrue(controller.session(2L, null).getBody().contains("Este jogo foi cancelado."));
         assertTrue(controller.session(3L, null).getBody().contains("Este jogo já terminou."));
     }
@@ -275,5 +276,21 @@ class SessionShareControllerTest {
         // Unknown or invalid names still get a picture (the generic one), never an error.
         assertNotNull(controller.profileImage("<script>").getBody());
         assertNotNull(controller.profileImage("ninguem").getBody());
+    }
+
+    @Test
+    void cardReadsLikeTheGroupPollWithPrice() {
+        SessionPublicPreviewResponse paid = new SessionPublicPreviewResponse(8L, "Futebol", "Lisboa",
+                Instant.parse("2027-01-04T21:00:00Z"), 10, 7, new BigDecimal("5.00"), SessionStatus.OPEN, null);
+        assertEquals("✅ 7 inscritos · 3 vagas livres · 5 € por pessoa. Toca para entrar no jogo.",
+                SessionShareController.descriptionFor(paid));
+        SessionPublicPreviewResponse empty = new SessionPublicPreviewResponse(9L, "Padel", null,
+                null, 4, 0, new BigDecimal("4.5"), SessionStatus.OPEN, null);
+        assertEquals("Sê o primeiro a entrar · 4 vagas livres · 4,50 € por pessoa. Toca para entrar no jogo.",
+                SessionShareController.descriptionFor(empty));
+        assertEquals("✅ 1 inscrito · 1 vaga livre. Toca para entrar no jogo.", SessionShareController.descriptionFor(
+                new SessionPublicPreviewResponse(10L, "Padel", null, null, 2, 1, null, SessionStatus.OPEN, null)));
+        assertNull(SessionShareController.priceText(BigDecimal.ZERO));
+        assertEquals("12 € por pessoa", SessionShareController.priceText(new BigDecimal("12")));
     }
 }

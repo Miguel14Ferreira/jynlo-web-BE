@@ -280,21 +280,39 @@ public class SessionShareController {
         return new Card(title.toString(), descriptionFor(preview));
     }
 
-    private static String descriptionFor(SessionPublicPreviewResponse preview) {
+    /**
+     * Reads like the IN/OUT polls people use in WhatsApp groups: who is in, what is left, the price,
+     * and one tap to join. Kept short so WhatsApp shows it whole.
+     */
+    static String descriptionFor(SessionPublicPreviewResponse preview) {
         SessionStatus status = preview.status();
         if (status == SessionStatus.CANCELLED) return "Este jogo foi cancelado.";
         if (status == SessionStatus.COMPLETED) return "Este jogo já terminou.";
         Integer max = preview.maxParticipants();
         Integer taken = preview.participantCount();
+        String price = priceText(preview.priceAmount());
+        String in = taken == null || taken <= 0 ? null : "✅ " + taken + (taken == 1 ? " inscrito" : " inscritos");
         if (status == SessionStatus.FULL || (max != null && taken != null && taken >= max)) {
-            return "Jogo completo. Vê outros jogos perto de ti na Jynlo.";
+            return (in == null ? "" : in + " · ") + "Jogo completo. Vê outros jogos perto de ti na Jynlo.";
         }
+        StringBuilder text = new StringBuilder();
         if (max != null && taken != null) {
-            int free = max - taken;
-            return (free == 1 ? "1 vaga livre" : free + " vagas livres")
-                    + ". Junta-te a este jogo na Jynlo.";
+            int free = Math.max(0, max - taken);
+            text.append(in == null ? "Sê o primeiro a entrar" : in).append(" · ")
+                .append(free == 1 ? "1 vaga livre" : free + " vagas livres");
         }
-        return "Junta-te a este jogo na Jynlo.";
+        if (price != null) text.append(text.isEmpty() ? "" : " · ").append(price);
+        return text.isEmpty() ? "Junta-te a este jogo na Jynlo." : text + ". Toca para entrar no jogo.";
+    }
+
+    /** "5 € por pessoa", "5,50 € por pessoa"; free or unknown games say nothing about money. */
+    static String priceText(java.math.BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) return null;
+        java.math.BigDecimal value = amount.setScale(2, java.math.RoundingMode.HALF_UP);
+        String number = value.stripTrailingZeros().scale() <= 0
+                ? value.setScale(0, java.math.RoundingMode.UNNECESSARY).toPlainString()
+                : value.toPlainString().replace('.', ',');
+        return number + " € por pessoa";
     }
 
     /**
