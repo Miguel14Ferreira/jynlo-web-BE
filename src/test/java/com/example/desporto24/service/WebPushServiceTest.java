@@ -126,29 +126,36 @@ class WebPushServiceTest {
         verifyNoInteractions(repo);
     }
 
-    @Test
-    @SuppressWarnings("unchecked")
-    void withoutConfiguredKeysTheServerCreatesItsOwnPairOnceAndKeepsIt() {
-        org.springframework.jdbc.core.JdbcTemplate jdbc = mock(org.springframework.jdbc.core.JdbcTemplate.class);
-        String[][] saved = new String[1][];
-        when(jdbc.update(startsWith("INSERT INTO desporto24.web_push_vapid"), any(), any())).thenAnswer(call -> {
-            saved[0] = new String[]{call.getArgument(1), call.getArgument(2)};
+    /** A database that only knows the one keys row. */
+    static class KeysTable extends org.springframework.jdbc.core.JdbcTemplate {
+        String[] row;
+        int inserts;
+        @Override public int update(String sql, Object... args) {
+            if (!sql.startsWith("INSERT INTO desporto24.web_push_vapid")) throw new IllegalStateException(sql);
+            inserts++;
+            if (row == null) row = new String[]{(String) args[0], (String) args[1]};
             return 1;
-        });
-        when(jdbc.query(startsWith("SELECT public_key"), any(org.springframework.jdbc.core.RowMapper.class)))
-                .thenAnswer(call -> saved[0] == null ? List.of() : List.<String[]>of(saved[0]));
+        }
+        @Override @SuppressWarnings("unchecked")
+        public <T> List<T> query(String sql, org.springframework.jdbc.core.RowMapper<T> mapper) {
+            return row == null ? List.of() : (List<T>) List.<String[]>of(row);
+        }
+    }
 
-        WebPushService first = new WebPushService(repo, new ObjectMapper(), jdbc, "", "", "mailto:suporte@jynlosports.com");
+    @Test
+    void withoutConfiguredKeysTheServerCreatesItsOwnPairOnceAndKeepsIt() {
+        KeysTable db = new KeysTable();
+        WebPushService first = new WebPushService(repo, new ObjectMapper(), db, "", "", "mailto:suporte@jynlosports.com");
         first.onReady();
         assertTrue(first.enabled());
-        assertEquals(saved[0][0], first.publicKey());
-        verify(jdbc, times(1)).update(startsWith("INSERT"), any(), any());
+        assertEquals(db.row[0], first.publicKey());
+        assertEquals(1, db.inserts);
 
         // Next start (or a second server): same keys, nothing new created.
-        WebPushService second = new WebPushService(repo, new ObjectMapper(), jdbc, "", "", "mailto:suporte@jynlosports.com");
+        WebPushService second = new WebPushService(repo, new ObjectMapper(), db, "", "", "mailto:suporte@jynlosports.com");
         second.onReady();
         assertEquals(first.publicKey(), second.publicKey());
-        verify(jdbc, times(1)).update(startsWith("INSERT"), any(), any());
+        assertEquals(1, db.inserts);
     }
 
     @Test
