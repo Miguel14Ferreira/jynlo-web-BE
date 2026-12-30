@@ -1,0 +1,16 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-30-favorite-sports-no-limit
+      author: jynlo
+      comment: No cap on favourite sports; the list no longer fits in 255 characters.
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |
+              DO $$
+              BEGIN
+                IF EXISTS (SELECT 1 FROM information_schema.columns
+                           WHERE table_schema = 'desporto24' AND table_name = 'profile' AND column_name = 'favorite_sports') THEN
+                  ALTER TABLE desporto24.profile ALTER COLUMN favorite_sports TYPE TEXT;
+                END IF;
+              END $$;

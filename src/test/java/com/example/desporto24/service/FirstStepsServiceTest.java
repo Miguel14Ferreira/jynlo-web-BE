@@ -76,7 +76,7 @@ class FirstStepsServiceTest {
     }
 
     @Test
-    void rejectsUnknownEmptyOrTooManySports() {
+    void rejectsUnknownOrEmptySports() {
         assertThrows(ResponseStatusException.class, () -> service.save("ana", new FirstStepsService.Update(List.of(), "Porto")));
         assertThrows(ResponseStatusException.class, () -> service.save("ana", new FirstStepsService.Update(null, "Porto")));
         assertThrows(ResponseStatusException.class, () -> service.save("ana", new FirstStepsService.Update(List.of("Quidditch"), "Porto")));
@@ -84,5 +84,15 @@ class FirstStepsServiceTest {
                 new FirstStepsService.Update(Collections.nCopies(11, "x").stream().map(s -> s + Math.random()).toList(), "Porto")));
         assertThrows(ResponseStatusException.class, () -> service.save("ana", new FirstStepsService.Update(List.of("Padel"), "x".repeat(121))));
         verify(profiles, never()).save(any());
+    }
+
+    @Test
+    void noLimitOnHowManySportsSomeonePlays() {
+        Profile p = profile(null, "Porto");
+        when(profiles.findUserByUsername("ana")).thenReturn(Optional.of(p));
+        when(profiles.save(any())).thenAnswer(i -> i.getArgument(0));
+        List<String> many = com.example.desporto24.constant.SportsCatalog.ALLOWED.stream().sorted().limit(25).toList();
+        var saved = service.save("ana", new FirstStepsService.Update(many, "Porto"));
+        assertEquals(25, saved.favoriteSports().size());
     }
 }

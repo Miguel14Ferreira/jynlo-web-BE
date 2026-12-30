@@ -27,7 +27,7 @@ public record UpdateProfileRequest(
         @Pattern(regexp = "^$|(?i:masculino|feminino|outro)", message = "O género deve ser masculino, feminino ou outro")
         String gender,
         @NotBlank @Email @Size(max = 254) String email,
-        @Size(max = 255) String favoriteSports,
+        @Size(max = 4000) String favoriteSports,
         @Size(max = 280) String bio,
         @Pattern(
                 regexp = "^$|(?i:BEGINNER|INTERMEDIATE|ADVANCED)",

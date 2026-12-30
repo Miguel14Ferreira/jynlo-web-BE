@@ -20,9 +20,9 @@ import java.util.List;
 @Service
 public class FirstStepsService {
 
-    public static final int MAX_SPORTS = 10;
     public static final int MAX_LOCATION = 120;
-    private static final int MAX_STORED = 255;
+    /** Room for the whole catalog: people can pick as many sports as they play. */
+    private static final int MAX_STORED = 4000;
 
     public record FirstSteps(List<String> favoriteSports, String location, boolean needed) {
     }
@@ -52,7 +52,6 @@ public class FirstStepsService {
             if (!value.isEmpty()) sports.add(value);
         }
         if (sports.isEmpty()) throw bad("Escolhe pelo menos uma modalidade.");
-        if (sports.size() > MAX_SPORTS) throw bad("Escolhe no máximo " + MAX_SPORTS + " modalidades.");
         String joined = String.join(",", sports);
         if (joined.length() > MAX_STORED || !SportsCatalog.isValidSelection(joined)) {
             throw bad("Modalidade desconhecida.");

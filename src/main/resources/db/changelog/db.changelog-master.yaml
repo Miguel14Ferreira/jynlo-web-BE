@@ -728,3 +728,5 @@ databaseChangeLog:
       file: db/changelog/changes/2026-12-30-web-push.yaml
   - include:
       file: db/changelog/changes/2026-12-30-web-push-keys.yaml
+  - include:
+      file: db/changelog/changes/2026-12-30-favorite-sports-no-limit.yaml
