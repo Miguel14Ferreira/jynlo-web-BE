@@ -198,4 +198,23 @@ class MobilePushDeliveryServiceTest {
         org.junit.jupiter.api.Assertions.assertNull(MobilePushDeliveryService.readReference("other", "1"));
         org.junit.jupiter.api.Assertions.assertNull(MobilePushDeliveryService.readReference("direct", "<script>"));
     }
+
+    @Test
+    void browsersGetTheAlertEvenWithoutPhonePushAndMutesStillApply() {
+        ReflectionTestUtils.setField(sender,"enabled",false);
+        WebPushService web=mock(WebPushService.class);
+        when(web.enabled()).thenReturn(true);
+        ReflectionTestUtils.setField(sender,"webPush",web);
+        when(preferences.get("player")).thenReturn(
+                new NotificationPreferencesRequest(true,true,Set.of(),Set.of()));
+        sender.afterCommit(new MobilePushDeliveryService.StoredNotification(
+                "Player",42L,"SESSION_UPDATED",7L,null,null,true));
+        verify(web).send("player",42L,"SESSION_UPDATED",null,null,null);
+        verifyNoInteractions(devices);
+
+        when(mutes.silenced("player","community","12")).thenReturn(true);
+        sender.afterCommit(new MobilePushDeliveryService.StoredNotification(
+                "player",43L,"CHAT_MESSAGE",null,12L,null,true));
+        verify(web,never()).send(eq("player"),eq(43L),any(),any(),any(),any());
+    }
 }

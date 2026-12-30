@@ -1,0 +1,18 @@
+databaseChangeLog:
+  - changeSet:
+      id: 2026-12-30-web-push
+      author: jynlo
+      comment: Browser notifications with the site closed (Web Push subscriptions).
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE IF NOT EXISTS desporto24.web_push_subscription (
+                id BIGSERIAL PRIMARY KEY,
+                username VARCHAR(128) NOT NULL,
+                endpoint VARCHAR(1024) NOT NULL UNIQUE,
+                p256dh VARCHAR(120) NOT NULL,
+                auth VARCHAR(40) NOT NULL,
+                language VARCHAR(5),
+                updated_at TIMESTAMP WITH TIME ZONE NOT NULL
+              );
+              CREATE INDEX IF NOT EXISTS idx_web_push_subscription_user ON desporto24.web_push_subscription (username, updated_at DESC);

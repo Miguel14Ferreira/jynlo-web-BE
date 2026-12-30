@@ -40,6 +40,10 @@ public class MobilePushDeliveryService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ApnsVoipSender voip;
 
+    /** Browser notifications with the site closed: same alert, same rules, sent to the person's browsers. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private WebPushService webPush;
+
     /** iPhone: VoIP push straight to Apple so the native call screen rings. False = use the normal alert. */
     boolean ringIphone(com.example.desporto24.model.MobilePushDevice device, String caller) {
         if (caller == null || !caller.matches("[A-Za-z0-9._@-]{1,128}")) return false;
@@ -90,7 +94,9 @@ public class MobilePushDeliveryService {
     @Async("jynloPushExecutor")
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void afterCommit(StoredNotification event) {
-        if (!enabled || accessToken == null || accessToken.isBlank() || !event.permitted()
+        boolean phones = enabled && accessToken != null && !accessToken.isBlank();
+        boolean browsers = webPush != null && webPush.enabled();
+        if ((!phones && !browsers) || !event.permitted()
                 || event.username() == null || event.username().isBlank()
                 || event.notificationId() == null || event.notificationId() <= 0
                 // Mobile parses push IDs with JavaScript Number.isSafeInteger.
@@ -129,6 +135,9 @@ public class MobilePushDeliveryService {
         String[] preview = preview0;
         // Like WhatsApp: the sender's public profile photo next to a chat alert (only with previews on).
         String avatar = preview0 != null ? senderAvatar(event.relatedUsername()) : null;
+        if (browsers) webPush.send(account, event.notificationId(), event.category(), preview0, conv,
+                event.relatedUsername() != null && event.relatedUsername().matches("[A-Za-z0-9._@-]{1,128}") ? event.relatedUsername() : null);
+        if (!phones) return;
         List<com.example.desporto24.model.MobilePushDevice> recipients =
                 devices.findTop20ByUsernameOrderByUpdatedAtDesc(account);
         if ("CALL_INCOMING".equals(event.category())) {
