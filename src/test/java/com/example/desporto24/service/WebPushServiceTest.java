@@ -125,4 +125,41 @@ class WebPushServiceTest {
         assertFalse(off.subscribe("ana", new WebPushService.Subscription("https://fcm.googleapis.com/1", "x", "y", "pt")));
         verifyNoInteractions(repo);
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void withoutConfiguredKeysTheServerCreatesItsOwnPairOnceAndKeepsIt() {
+        org.springframework.jdbc.core.JdbcTemplate jdbc = mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        String[][] saved = new String[1][];
+        when(jdbc.update(startsWith("INSERT INTO desporto24.web_push_vapid"), any(), any())).thenAnswer(call -> {
+            saved[0] = new String[]{call.getArgument(1), call.getArgument(2)};
+            return 1;
+        });
+        when(jdbc.query(startsWith("SELECT public_key"), any(org.springframework.jdbc.core.RowMapper.class)))
+                .thenAnswer(call -> saved[0] == null ? List.of() : List.<String[]>of(saved[0]));
+
+        WebPushService first = new WebPushService(repo, new ObjectMapper(), jdbc, "", "", "mailto:suporte@jynlosports.com");
+        first.onReady();
+        assertTrue(first.enabled());
+        assertEquals(saved[0][0], first.publicKey());
+        verify(jdbc, times(1)).update(startsWith("INSERT"), any(), any());
+
+        // Next start (or a second server): same keys, nothing new created.
+        WebPushService second = new WebPushService(repo, new ObjectMapper(), jdbc, "", "", "mailto:suporte@jynlosports.com");
+        second.onReady();
+        assertEquals(first.publicKey(), second.publicKey());
+        verify(jdbc, times(1)).update(startsWith("INSERT"), any(), any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void databaseNotReadyMeansOffForNowAndRetriedLater() {
+        org.springframework.jdbc.core.JdbcTemplate jdbc = mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        when(jdbc.query(anyString(), any(org.springframework.jdbc.core.RowMapper.class)))
+                .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("down"));
+        WebPushService s = new WebPushService(repo, new ObjectMapper(), jdbc, "", "", "mailto:a@b.pt");
+        s.onReady();
+        assertFalse(s.enabled());
+        verify(jdbc, atLeast(2)).query(anyString(), any(org.springframework.jdbc.core.RowMapper.class));
+    }
 }

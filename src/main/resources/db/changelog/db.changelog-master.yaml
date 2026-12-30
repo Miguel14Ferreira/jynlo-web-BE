@@ -726,3 +726,5 @@ databaseChangeLog:
       file: db/changelog/changes/2026-12-28-payment-follow-ups.yaml
   - include:
       file: db/changelog/changes/2026-12-30-web-push.yaml
+  - include:
+      file: db/changelog/changes/2026-12-30-web-push-keys.yaml

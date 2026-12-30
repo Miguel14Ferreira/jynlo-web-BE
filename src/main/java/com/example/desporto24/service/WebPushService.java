@@ -22,9 +22,10 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Browser notifications with the site closed (Web Push). Off until VAPID keys are set
- * (JYNLO_WEB_PUSH_PUBLIC_KEY / JYNLO_WEB_PUSH_PRIVATE_KEY); then every alert that goes to the phones
- * also goes to the browsers the person turned notifications on in.
+ * Browser notifications with the site closed (Web Push). The site's VAPID key pair comes from
+ * JYNLO_WEB_PUSH_PUBLIC_KEY / JYNLO_WEB_PUSH_PRIVATE_KEY when set, otherwise the server creates its own once
+ * and keeps it in the database. Every alert that goes to the phones also goes to the browsers the person
+ * turned notifications on in.
  */
 @Slf4j
 @Service
@@ -36,41 +37,105 @@ public class WebPushService {
 
     private final WebPushSubscriptionRepository subscriptions;
     private final ObjectMapper json;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
-    private final ECPublicKey publicKey;
-    private final ECPrivateKey privateKey;
-    private final String publicKeyText;
+    private final String configuredPublic;
+    private final String configuredPrivate;
     private final String subject;
+    private volatile ECPublicKey publicKey;
+    private volatile ECPrivateKey privateKey;
+    private volatile String publicKeyText;
+    private volatile boolean loaded;
 
+    /** For tests: keys given directly, no database. */
     public WebPushService(WebPushSubscriptionRepository subscriptions, ObjectMapper json,
+                          String publicKey, String privateKey, String subject) {
+        this(subscriptions, json, null, publicKey, privateKey, subject);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public WebPushService(WebPushSubscriptionRepository subscriptions, ObjectMapper json,
+                          org.springframework.jdbc.core.JdbcTemplate jdbc,
                           @Value("${JYNLO_WEB_PUSH_PUBLIC_KEY:}") String publicKey,
                           @Value("${JYNLO_WEB_PUSH_PRIVATE_KEY:}") String privateKey,
                           @Value("${JYNLO_WEB_PUSH_SUBJECT:mailto:suporte@jynlosports.com}") String subject) {
         this.subscriptions = subscriptions;
         this.json = json;
-        ECPublicKey pub = null;
-        ECPrivateKey priv = null;
-        try {
-            if (!publicKey.isBlank() && !privateKey.isBlank()) {
-                pub = WebPushCrypto.publicKey(WebPushCrypto.b64(publicKey));
-                priv = WebPushCrypto.privateKey(WebPushCrypto.b64(privateKey));
-                if (!WebPushCrypto.matches(pub, priv)) { pub = null; priv = null; log.warn("JYNLO_WEB_PUSH_CONFIG keys do not match"); }
-            }
-        } catch (Exception e) {
-            pub = null; priv = null;
-            log.warn("JYNLO_WEB_PUSH_CONFIG invalid keys");
-        }
-        this.publicKey = pub;
-        this.privateKey = priv;
-        this.publicKeyText = pub == null ? null : WebPushCrypto.b64(WebPushCrypto.raw(pub));
+        this.jdbc = jdbc;
+        this.configuredPublic = publicKey == null ? "" : publicKey.trim();
+        this.configuredPrivate = privateKey == null ? "" : privateKey.trim();
         this.subject = subject.startsWith("mailto:") || subject.startsWith("https://") ? subject : "mailto:suporte@jynlosports.com";
-        log.info("JYNLO_WEB_PUSH_CONFIG enabled={}", pub != null);
+        if (jdbc == null) load();
     }
 
-    public boolean enabled() { return publicKey != null; }
+    /** After start-up (the database tables exist by then): load or create the site's keys and say whether it worked. */
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    public void onReady() {
+        load();
+        log.info("JYNLO_WEB_PUSH_CONFIG enabled={} source={}", publicKey != null,
+                !configuredPublic.isBlank() ? "env" : jdbc != null ? "database" : "none");
+    }
+
+    /**
+     * Keys from the environment when set; otherwise the server's own pair, created once in the database and
+     * kept there (several instances agree: the first insert wins). The private key is never logged or returned.
+     */
+    synchronized void load() {
+        if (loaded) return;
+        try {
+            String pub = configuredPublic, priv = configuredPrivate;
+            if ((pub.isBlank() || priv.isBlank()) && jdbc != null) {
+                String[] stored = stored();
+                if (stored == null) {
+                    java.security.KeyPairGenerator generator = java.security.KeyPairGenerator.getInstance("EC");
+                    generator.initialize(new java.security.spec.ECGenParameterSpec("secp256r1"));
+                    java.security.KeyPair pair = generator.generateKeyPair();
+                    jdbc.update("INSERT INTO desporto24.web_push_vapid (id, public_key, private_key) VALUES (1, ?, ?) ON CONFLICT (id) DO NOTHING",
+                            WebPushCrypto.b64(WebPushCrypto.raw((ECPublicKey) pair.getPublic())),
+                            WebPushCrypto.b64(scalar((ECPrivateKey) pair.getPrivate())));
+                    stored = stored();
+                }
+                if (stored != null) { pub = stored[0]; priv = stored[1]; }
+            }
+            if (!pub.isBlank() && !priv.isBlank()) {
+                ECPublicKey p = WebPushCrypto.publicKey(WebPushCrypto.b64(pub));
+                ECPrivateKey k = WebPushCrypto.privateKey(WebPushCrypto.b64(priv));
+                if (WebPushCrypto.matches(p, k)) {
+                    publicKey = p;
+                    privateKey = k;
+                    publicKeyText = WebPushCrypto.b64(WebPushCrypto.raw(p));
+                } else {
+                    log.warn("JYNLO_WEB_PUSH_CONFIG keys do not match");
+                }
+            }
+            loaded = true;
+        } catch (Exception e) {
+            // Table not there yet or database down: try again on the next use.
+            log.warn("JYNLO_WEB_PUSH_CONFIG unavailable type={}", e.getClass().getSimpleName());
+        }
+    }
+
+    private String[] stored() {
+        var rows = jdbc.query("SELECT public_key, private_key FROM desporto24.web_push_vapid WHERE id = 1",
+                (rs, n) -> new String[]{rs.getString(1), rs.getString(2)});
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    static byte[] scalar(ECPrivateKey key) {
+        byte[] s = key.getS().toByteArray();
+        byte[] out = new byte[32];
+        int start = Math.max(0, s.length - 32);
+        System.arraycopy(s, start, out, 32 - (s.length - start), s.length - start);
+        return out;
+    }
+
+    public boolean enabled() {
+        if (!loaded) load();
+        return publicKey != null;
+    }
 
     /** The public VAPID key the browser needs to subscribe; null while browser notifications are off. */
-    public String publicKey() { return publicKeyText; }
+    public String publicKey() { return enabled() ? publicKeyText : null; }
 
     public record Subscription(String endpoint, String p256dh, String auth, String language) {}
 
