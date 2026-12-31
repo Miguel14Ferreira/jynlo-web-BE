@@ -493,8 +493,8 @@ public class ProfileServiceImpl implements ProfileService {
             if (full.equals(query) || nick.equals(query)) score += 600;
             else if (full.startsWith(query) || nick.startsWith(query)) score += 300;
             else if ((" " + full).contains(" " + query) || (" " + nick).contains(" " + query)) score += 150;
-            if (p.getId() != null && following.contains(p.getId())) score += 200;
-            if (p.getId() != null && followers.contains(p.getId())) score += 120;
+            if (p.getId() != null && following.contains(p.getId())) score += 500;
+            if (p.getId() != null && followers.contains(p.getId())) score += 250;
             String city = foldForSearch(actor.getLocation());
             if (!city.isBlank() && foldForSearch(p.getLocation()).equals(city)) score += 60;
             return score;
