@@ -70,9 +70,9 @@ public interface ProfileRepository extends JpaRepository<Profile, Long> {
                AND p.enabled = true
                AND (
                     :name = ''
-                    OR LOWER(COALESCE(p.username, '')) LIKE CONCAT('%', :name, '%')
-                    OR LOWER(COALESCE(p.fullName, '')) LIKE CONCAT('%', :name, '%')
-                    OR LOWER(COALESCE(p.nickname, '')) LIKE CONCAT('%', :name, '%')
+                    OR FUNCTION('translate', LOWER(COALESCE(p.username, '')), :accents, :plain) LIKE CONCAT('%', :name, '%')
+                    OR FUNCTION('translate', LOWER(COALESCE(p.fullName, '')), :accents, :plain) LIKE CONCAT('%', :name, '%')
+                    OR FUNCTION('translate', LOWER(COALESCE(p.nickname, '')), :accents, :plain) LIKE CONCAT('%', :name, '%')
                )
                AND (
                     :sport = ''
@@ -88,13 +88,25 @@ public interface ProfileRepository extends JpaRepository<Profile, Long> {
                )
              ORDER BY p.id DESC
              """)
-     List<Profile> searchPublicCandidates(
+     List<Profile> searchPublicCandidatesFolded(
              @Param("actorUsername") String actorUsername,
              @Param("name") String name,
              @Param("sport") String sport,
              @Param("location") String location,
              @Param("skillLevel") String skillLevel,
+             @Param("accents") String accents,
+             @Param("plain") String plain,
              Pageable pageable);
+
+     /** Letters folded for name search: "João" matches "joao", "Tomás" matches "tomas". */
+     String SEARCH_ACCENTS = "áàâãäåéèêëíìîïóòôõöúùûüçñý";
+     String SEARCH_PLAIN = "aaaaaaeeeeiiiiooooouuuucny";
+
+     /** Name search ignores accents; `name` must already be lower-case and without accents. */
+     default List<Profile> searchPublicCandidates(String actorUsername, String name, String sport, String location,
+                                                  String skillLevel, Pageable pageable) {
+          return searchPublicCandidatesFolded(actorUsername, name, sport, location, skillLevel, SEARCH_ACCENTS, SEARCH_PLAIN, pageable);
+     }
 
      @Query("""
              SELECT p FROM Profile p

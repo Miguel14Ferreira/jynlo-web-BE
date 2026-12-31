@@ -61,6 +61,10 @@ public class ProfileServiceImpl implements ProfileService {
     @Autowired(required = false)
     private MediaStorage mediaStorage;
 
+    /** Who the person follows / is followed by, to put people they know first in search. */
+    @Autowired(required = false)
+    private com.example.desporto24.repository.social.ProfileFollowRepository follows;
+
     @Value("${ui.app.url}")
     private String uiAppUrl;
 
@@ -404,7 +408,9 @@ public class ProfileServiceImpl implements ProfileService {
             throw new IllegalArgumentException("A idade mínima não pode ser superior à idade máxima");
         }
 
-        String normalizedName = normalizeSearchFilter(name);
+        List<String> words = searchWords(name);
+        // The database finds candidates by the longest word; the others are checked here, in any order.
+        String normalizedName = words.stream().max(Comparator.comparingInt(String::length)).orElse("");
         String normalizedSport = normalizeSearchFilter(sport);
         String normalizedLocation = normalizeSearchFilter(location);
         String normalizedSkillLevel = normalizeSearchFilter(skillLevel);
@@ -412,22 +418,87 @@ public class ProfileServiceImpl implements ProfileService {
                 .orElseThrow(() -> new UserNotFoundException(NO_USER_FOUND_BY_USERNAME));
 
         Set<Long> blockedProfileIds = userBlockService.blockedProfileIds(actor);
+        SearchRanking ranking = words.isEmpty() ? null : new SearchRanking(String.join(" ", words), actor,
+                idsOrEmpty(() -> follows.followingIdsOf(actor.getId())), idsOrEmpty(() -> follows.followerIdsOf(actor.getId())));
 
-        return profileRepository.searchPublicCandidates(
+        List<Profile> candidates = profileRepository.searchPublicCandidates(
                         actorUsername,
                         normalizedName,
                         normalizedSport,
                         normalizedLocation,
                         normalizedSkillLevel,
-                        PageRequest.of(0, 100)
-                )
-                .stream()
+                        PageRequest.of(0, words.isEmpty() ? 100 : 300)
+                );
+        if (candidates == null) candidates = List.of();
+        var stream = candidates.stream()
                 .filter(profile -> !blockedProfileIds.contains(profile.getId()))
                 .filter(profile -> !isQaDiscoveryAccount(profile))
                 .filter(profile -> matchesAge(profile, minAge, maxAge))
+                .filter(profile -> words.size() < 2 || containsAllWords(profile, words));
+        if (ranking != null) stream = stream.sorted(Comparator.comparingInt(ranking::score).reversed());
+        return stream
                 .limit(50)
                 .map(this::toPublicProfile)
                 .toList();
+    }
+
+    /** Lower-case, no accents, no leading @, split into words (at most 4). */
+    static List<String> searchWords(String value) {
+        String folded = foldForSearch(value).replace("@", " ");
+        return Arrays.stream(folded.split("\\s+")).filter(w -> !w.isBlank()).limit(4).toList();
+    }
+
+    static String foldForSearch(String value) {
+        if (value == null) return "";
+        String lower = value.trim().toLowerCase(Locale.ROOT);
+        StringBuilder out = new StringBuilder(lower.length());
+        for (char c : lower.toCharArray()) {
+            int i = com.example.desporto24.repository.ProfileRepository.SEARCH_ACCENTS.indexOf(c);
+            out.append(i >= 0 ? com.example.desporto24.repository.ProfileRepository.SEARCH_PLAIN.charAt(i) : c);
+        }
+        return out.toString();
+    }
+
+    private static String searchText(Profile profile) {
+        return foldForSearch(String.join(" ", Objects.toString(profile.getUsername(), ""),
+                Objects.toString(profile.getFullName(), ""), Objects.toString(profile.getNickname(), "")));
+    }
+
+    static boolean containsAllWords(Profile profile, List<String> words) {
+        String text = searchText(profile);
+        return words.stream().allMatch(text::contains);
+    }
+
+    private static Set<Long> idsOrEmpty(java.util.function.Supplier<List<Long>> lookup) {
+        try {
+            List<Long> ids = lookup.get();
+            return ids == null ? Set.of() : new HashSet<>(ids);
+        } catch (RuntimeException e) {
+            return Set.of();
+        }
+    }
+
+    /**
+     * Best matches first: the exact @ typed, then names that start with what was typed, then people
+     * the searcher follows, who follow them, or who live in the same city; newest accounts last as before.
+     */
+    record SearchRanking(String query, Profile actor, Set<Long> following, Set<Long> followers) {
+        int score(Profile p) {
+            String username = foldForSearch(p.getUsername());
+            String full = foldForSearch(p.getFullName());
+            String nick = foldForSearch(p.getNickname());
+            int score = 0;
+            if (username.equals(query.replace(" ", ""))) score += 1000;
+            else if (username.startsWith(query.replace(" ", ""))) score += 400;
+            if (full.equals(query) || nick.equals(query)) score += 600;
+            else if (full.startsWith(query) || nick.startsWith(query)) score += 300;
+            else if ((" " + full).contains(" " + query) || (" " + nick).contains(" " + query)) score += 150;
+            if (p.getId() != null && following.contains(p.getId())) score += 200;
+            if (p.getId() != null && followers.contains(p.getId())) score += 120;
+            String city = foldForSearch(actor.getLocation());
+            if (!city.isBlank() && foldForSearch(p.getLocation()).equals(city)) score += 60;
+            return score;
+        }
     }
 
     private boolean isQaDiscoveryAccount(Profile candidate) {

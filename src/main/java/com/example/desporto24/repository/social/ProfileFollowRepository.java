@@ -35,4 +35,10 @@ public interface ProfileFollowRepository extends JpaRepository<ProfileFollow, Lo
     List<ProfileFollow> findByFollowingIdOrderByCreatedAtDesc(Long followingId);
 
     long deleteByFollowerIdOrFollowingId(Long followerId, Long followingId);
+
+    @Query("select follow.following.id from ProfileFollow follow where follow.follower.id = :followerId")
+    List<Long> followingIdsOf(Long followerId);
+
+    @Query("select follow.follower.id from ProfileFollow follow where follow.following.id = :followingId")
+    List<Long> followerIdsOf(Long followingId);
 }
