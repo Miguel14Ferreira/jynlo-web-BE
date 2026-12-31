@@ -70,9 +70,9 @@ public interface ProfileRepository extends JpaRepository<Profile, Long> {
                AND p.enabled = true
                AND (
                     :name = ''
-                    OR FUNCTION('translate', LOWER(COALESCE(p.username, '')), :accents, :plain) LIKE CONCAT('%', :name, '%')
-                    OR FUNCTION('translate', LOWER(COALESCE(p.fullName, '')), :accents, :plain) LIKE CONCAT('%', :name, '%')
-                    OR FUNCTION('translate', LOWER(COALESCE(p.nickname, '')), :accents, :plain) LIKE CONCAT('%', :name, '%')
+                    OR CAST(FUNCTION('translate', LOWER(COALESCE(p.username, '')), :accents, :plain) AS String) LIKE CONCAT('%', :name, '%')
+                    OR CAST(FUNCTION('translate', LOWER(COALESCE(p.fullName, '')), :accents, :plain) AS String) LIKE CONCAT('%', :name, '%')
+                    OR CAST(FUNCTION('translate', LOWER(COALESCE(p.nickname, '')), :accents, :plain) AS String) LIKE CONCAT('%', :name, '%')
                )
                AND (
                     :sport = ''

@@ -57,7 +57,15 @@ class ProfileSearchRankingTest {
         when(follows.followerIdsOf(100L)).thenReturn(List.of());
         when(repository.searchPublicCandidates(eq("miguel"), eq("rui"), eq(""), eq(""), eq(""), any(Pageable.class)))
                 .thenReturn(List.of(newestStranger, notAllWords, friend, exact));
-        ProfileServiceImpl service = new ProfileServiceImpl(repository, mock(ProfileMapper.class), mock(EmailService.class),
+        ProfileMapper mapper = mock(ProfileMapper.class);
+        when(mapper.toDto(any(Profile.class))).thenAnswer(call -> {
+            Profile p = call.getArgument(0);
+            com.example.desporto24.model.dto.ProfileDTO dto = new com.example.desporto24.model.dto.ProfileDTO();
+            dto.setUsername(p.getUsername());
+            dto.setFullName(p.getFullName());
+            return dto;
+        });
+        ProfileServiceImpl service = new ProfileServiceImpl(repository, mapper, mock(EmailService.class),
                 mock(NotificationsRepository.class), mock(PasswordHashService.class), blocks);
         ReflectionTestUtils.setField(service, "follows", follows);
         ReflectionTestUtils.setField(service, "uiAppUrl", "https://jynlosports.com");
