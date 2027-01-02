@@ -10,6 +10,8 @@ public interface CommunityRoundRepository extends JpaRepository<CommunityRound, 
     boolean existsByCommunityIdAndSeasonId(Long communityId, Long seasonId);
     boolean existsByCommunityIdAndSourceSessionId(Long communityId, Long sourceSessionId);
     java.util.Optional<CommunityRound> findBySourceSessionId(Long sourceSessionId);
+    /** Feed: the rounds recorded from these games, in one query. */
+    List<CommunityRound> findBySourceSessionIdIn(java.util.Collection<Long> sourceSessionIds);
     @org.springframework.data.jpa.repository.Query(
         "select r.sourceSessionId from CommunityRound r where r.community.id = :communityId and r.sourceSessionId is not null")
     List<Long> findRecordedSessionIds(@org.springframework.data.repository.query.Param("communityId") Long communityId);

@@ -9,6 +9,8 @@ import java.util.List;
 
 public interface CommunityRoundEntryRepository extends JpaRepository<CommunityRoundEntry, Long> {
     List<CommunityRoundEntry> findByRoundIdOrderByIdAsc(Long roundId);
+    /** Feed: these people's entries in these rounds, in one query. */
+    List<CommunityRoundEntry> findByRoundIdInAndProfileIdIn(java.util.Collection<Long> roundIds, java.util.Collection<Long> profileIds);
     List<CommunityRoundEntry> findByRoundCommunityIdOrderByRoundPlayedAtAscRoundIdAscIdAsc(Long communityId);
     List<CommunityRoundEntry> findByRoundSeasonIdOrderByRoundPlayedAtAscRoundIdAscIdAsc(Long seasonId);
     // Only rounds attributed to a linked registered profile; historical records without

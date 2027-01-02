@@ -69,6 +69,54 @@ public class SocialFeedService {
     private com.example.desporto24.storage.PrivateProfileMediaStorage privateMedia;
     @Autowired(required = false)
     private ProfileMediaDeletionOutbox mediaDeletionOutbox;
+    @Autowired(required = false)
+    private com.example.desporto24.repository.community.CommunityRoundRepository roundRepository;
+    @Autowired(required = false)
+    private com.example.desporto24.repository.community.CommunityRoundEntryRepository roundEntryRepository;
+
+    /** The author's recorded result in a game shown as «participou num jogo». */
+    record GameResult(Integer scoreFor, Integer scoreAgainst, String outcome, boolean mvp) {}
+
+    /**
+     * Only win/draw/loss results of public games (the same rule as sharing the public final score).
+     * The score is turned so the author's team comes first; it stays null when no score was typed.
+     */
+    static GameResult gameResult(com.example.desporto24.model.community.CommunityRound round,
+                                 com.example.desporto24.model.community.CommunityRoundEntry entry) {
+        if (round == null || entry == null || entry.getResult() == null) return null;
+        String team = entry.getTeam() == null ? "" : entry.getTeam().trim().toUpperCase();
+        Integer a = round.getTeamScoreA(), b = round.getTeamScoreB();
+        Integer scoreFor = null, against = null;
+        if (a != null && b != null && a >= 0 && b >= 0 && (team.equals("A") || team.equals("B"))) {
+            scoreFor = team.equals("A") ? a : b;
+            against = team.equals("A") ? b : a;
+        }
+        return new GameResult(scoreFor, against, entry.getResult().name(), entry.isMvp());
+    }
+
+    /** Results of the attendance entries, keyed "profileId:sessionId", in two queries. */
+    private Map<String, GameResult> gameResults(List<SessionParticipant> attended) {
+        if (roundRepository == null || roundEntryRepository == null || attended.isEmpty()) return Map.of();
+        Set<Long> sessionIds = attended.stream()
+                .filter(p -> isPubliclyShareableSession(p.getSession()))
+                .map(p -> p.getSession().getId()).collect(Collectors.toSet());
+        if (sessionIds.isEmpty()) return Map.of();
+        Map<Long, com.example.desporto24.model.community.CommunityRound> roundsById = new HashMap<>();
+        Map<Long, Long> sessionOfRound = new HashMap<>();
+        for (var round : roundRepository.findBySourceSessionIdIn(sessionIds)) {
+            roundsById.put(round.getId(), round);
+            sessionOfRound.put(round.getId(), round.getSourceSessionId());
+        }
+        if (roundsById.isEmpty()) return Map.of();
+        Set<Long> profileIds = attended.stream().map(p -> p.getProfile().getId()).collect(Collectors.toSet());
+        Map<String, GameResult> out = new HashMap<>();
+        for (var entry : roundEntryRepository.findByRoundIdInAndProfileIdIn(roundsById.keySet(), profileIds)) {
+            if (entry.getRound() == null || entry.getProfile() == null) continue;
+            GameResult result = gameResult(roundsById.get(entry.getRound().getId()), entry);
+            if (result != null) out.putIfAbsent(entry.getProfile().getId() + ":" + sessionOfRound.get(entry.getRound().getId()), result);
+        }
+        return out;
+    }
 
     private boolean protectedUploads(Profile author) {
         if (!author.isPrivateProfile()) return false;
@@ -826,8 +874,10 @@ public class SocialFeedService {
                 .map(post -> postItem(post, likeCounts, commentCounts, likedPostIds))
                 .forEach(items::add);
         sessions.stream().map(this::sessionItem).forEach(items::add);
+        Map<String, GameResult> results = gameResults(attendedSessions);
         attendedSessions.stream()
-                .map(participant -> attendanceItem(participant, activityPosts, likeCounts, commentCounts, likedPostIds))
+                .map(participant -> attendanceItem(participant, activityPosts, likeCounts, commentCounts, likedPostIds,
+                        results.get(participant.getProfile().getId() + ":" + participant.getSession().getId())))
                 .forEach(items::add);
 
         return items.stream()
@@ -926,7 +976,8 @@ public class SocialFeedService {
 
     private FeedItemResponse attendanceItem(
             SessionParticipant participant, Map<String, SocialPost> activityPosts,
-            Map<Long, Long> likeCounts, Map<Long, Long> commentCounts, Set<Long> likedPostIds) {
+            Map<Long, Long> likeCounts, Map<Long, Long> commentCounts, Set<Long> likedPostIds,
+            GameResult result) {
         Profile author = participant.getProfile();
         Session session = participant.getSession();
         SocialPost activityPost = activityPosts.get(author.getId() + ":" + session.getId());
@@ -952,7 +1003,13 @@ public class SocialFeedService {
                 activityPostId == null ? 0 : commentCounts.getOrDefault(activityPostId, 0L),
                 publicSessionImage(session),
                 null,
-                activityPost != null && activityPost.isHideLikers()
+                activityPost != null && activityPost.isHideLikers(),
+                java.util.List.of(),
+                null,
+                result == null ? null : result.scoreFor(),
+                result == null ? null : result.scoreAgainst(),
+                result == null ? null : result.outcome(),
+                result != null && result.mvp()
         );
     }
 
