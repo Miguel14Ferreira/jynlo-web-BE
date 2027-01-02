@@ -197,23 +197,7 @@ public class ProfileServiceImpl implements ProfileService {
                     });
         }
 
-        String currentPhone = AES.decryptString(profile.getPhone(), profile.getUserId());
-        if (request.phone() != null && !Objects.equals(currentPhone, request.phone())) {
-            for (Profile existing : profileRepository.findAll()) {
-                if (existing.getId().equals(profile.getId()) || existing.getPhone() == null) {
-                    continue;
-                }
-
-                try {
-                    String existingPhone = AES.decryptString(existing.getPhone(), existing.getUserId());
-                    if (Objects.equals(existingPhone, request.phone())) {
-                        throw new PhoneExistException(PHONE_ALREADY_REGISTRED);
-                    }
-                } catch (RuntimeException ignored) {
-                    // Ignore legacy/corrupted phone values here; they must not block the update.
-                }
-            }
-        }
+        // The phone number is optional and not confirmed, so several accounts may share one (it never blocks a change).
 
         String previousEmail = profile.getEmail();
         // Ordinary profile changes are acknowledged in the editing screen,

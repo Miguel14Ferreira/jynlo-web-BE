@@ -4,7 +4,6 @@ import com.example.desporto24.encryption.AES;
 import com.example.desporto24.enumeration.Role;
 import com.example.desporto24.exception.AccountDisabledException;
 import com.example.desporto24.exception.EmailExistException;
-import com.example.desporto24.exception.PhoneExistException;
 import com.example.desporto24.exception.UsernameExistException;
 import com.example.desporto24.mapper.ProfileMapper;
 import com.example.desporto24.model.Profile;
@@ -155,7 +154,6 @@ public class AppleAuthenticationService {
         }
 
         String phone = trimToNull(request.phone());
-        validatePhoneAvailability(phone);
 
         Profile profile = new Profile();
         profile.setUserId(generateUserId());
@@ -245,29 +243,6 @@ public class AppleAuthenticationService {
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    private void validatePhoneAvailability(String phone) {
-        if (phone == null || phone.isBlank()) {
-            return;
-        }
-
-        for (Profile existing : profileRepository.findAll()) {
-            if (existing.getPhone() == null || existing.getUserId() == null) {
-                continue;
-            }
-
-            try {
-                String existingPhone = AES.decryptString(existing.getPhone(), existing.getUserId());
-                if (Objects.equals(existingPhone, phone)) {
-                    throw new PhoneExistException(PHONE_ALREADY_REGISTRED);
-                }
-            } catch (PhoneExistException exception) {
-                throw exception;
-            } catch (RuntimeException ignored) {
-                // Legacy/corrupted values must not block a new registration.
-            }
-        }
     }
 
     private String generateUserId() {
